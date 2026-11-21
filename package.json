@@ -1,0 +1,11 @@
+{
+  "name": "roomie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Roomie - Cross-platform household chore management application",
+  "scripts": {
+    "dev:mobile": "pnpm --filter @roomie/mobile start",
+    "dev:api": "pnpm --filter @roomie/api dev",
+    "test": "pnpm -r --if-present test"
+  }
+}

@@ -1,19 +1,36 @@
-import '../../global.css';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { View } from 'react-native';
 
-SplashScreen.preventAutoHideAsync();
+import { OnboardingProvider } from '@/features/onboarding/onboarding-context';
+import { StartupGate } from '@/features/onboarding/startup-gate';
+import { lightColors } from '@/theme';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+export default function RootLayout() {
+  const [startupReady, setStartupReady] = useState(false);
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+    <ThemeProvider value={DefaultTheme}>
+      <OnboardingProvider>
+      <View style={{ flex: 1, backgroundColor: lightColors.page }}
+        onLayout={() => { void SplashScreen.hideAsync().catch(() => undefined); }}>
+      <StatusBar style="dark" />
+      <View style={{ flex: 1, display: startupReady ? 'flex' : 'none' }} pointerEvents={startupReady ? 'auto' : 'none'}
+        accessibilityElementsHidden={!startupReady}
+        importantForAccessibility={startupReady ? 'auto' : 'no-hide-descendants'}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: lightColors.page } }}>
+        <Stack.Screen name="(main)" />
+        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="auth" />
+      </Stack>
+      </View>
+      <StartupGate onReady={() => setStartupReady(true)} />
+      </View>
+      </OnboardingProvider>
     </ThemeProvider>
   );
 }

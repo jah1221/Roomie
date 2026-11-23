@@ -1,30 +1,35 @@
-﻿import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppScreen, Card, PrimaryButton, RoomieMark, SecondaryButton, TextButton } from '@/components/ui';
+import { AppScreen, Card, PrimaryButton, RoomieMark } from '@/components/ui';
 import { spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function HomeScreen() {
   const { colors } = useRoomieTheme();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const availableWidth = Math.max(0, width - insets.left - insets.right - spacing.xxl * 2);
+  const availableHeight = height - insets.top - insets.bottom;
+  const compact = availableWidth < 320 || availableHeight < 700;
+  // Leave room for the illustration's glow, including in narrow split-screen windows.
+  const heroSize = Math.min(280, availableWidth / 1.3, Math.max(112, availableHeight * 0.36));
 
   return (
-    <AppScreen tabbed contentContainerStyle={styles.content}>
-      <View style={styles.brand}>
-        <Text style={[typography.heading, styles.wordmark, { color: colors.text }]}>Roomie</Text>
-        <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.hero}>
-          <RoomieMark size={232} glow />
-        </View>
+    <AppScreen tabbed contentContainerStyle={[styles.content, compact && styles.compactContent]}>
+      <Text accessibilityRole="header" style={[typography.display, styles.centerText, styles.fullWidth, { color: colors.text }]}>
+        Welcome to Roomie!
+      </Text>
+
+      <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={[styles.hero, { height: heroSize * 1.3 }]}>
+        <RoomieMark size={heroSize} glow />
       </View>
 
-      <View style={styles.introduction}>
-        <Text accessibilityRole="header" style={[typography.display, styles.centerText, { color: colors.text }]}>
-          Welcome to Roomie!
-        </Text>
-        <Text style={[typography.body, styles.centerText, { color: colors.textSecondary }]}>
-          A fairer way to share household responsibilities.
-        </Text>
-      </View>
+      <Text style={[typography.body, styles.centerText, styles.fullWidth, { color: colors.textSecondary }]}>
+        A fairer way to share household responsibilities.
+      </Text>
 
       <Card style={styles.card}>
         <Text style={[typography.body, styles.centerText, { color: colors.textSecondary }]}>
@@ -32,13 +37,9 @@ export default function HomeScreen() {
         </Text>
       </Card>
 
-      <View style={styles.actions}>
-        <PrimaryButton label="Get started" onPress={() => router.push('/onboarding')} />
-        <SecondaryButton label="Sign in with email" onPress={() => router.push('/auth/sign-in')} />
-        <TextButton label="See how Roomie works" onPress={() => router.push('/onboarding')} />
-      </View>
+      <PrimaryButton label="Get started" style={styles.fullWidth} onPress={() => router.push('/onboarding')} />
 
-      <Text style={[typography.supporting, styles.centerText, { color: colors.textSecondary }]}>
+      <Text style={[typography.supporting, styles.centerText, styles.fullWidth, { color: colors.textSecondary }]}>
         Your home. Your team. Our balance.
       </Text>
     </AppScreen>
@@ -46,12 +47,10 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { justifyContent: 'center', gap: spacing.xxl, maxWidth: 440 },
-  brand: { alignItems: 'center', gap: spacing.xxl },
-  wordmark: { letterSpacing: -0.4 },
-  hero: { width: 232, height: 232, alignItems: 'center', justifyContent: 'center' },
-  introduction: { alignItems: 'center', gap: spacing.md },
+  content: { justifyContent: 'center', alignItems: 'center', gap: spacing.xxl, maxWidth: 440 },
+  compactContent: { gap: spacing.lg },
+  hero: { width: '100%', alignItems: 'center', justifyContent: 'center' },
+  fullWidth: { width: '100%' },
   centerText: { textAlign: 'center' },
   card: { width: '100%', paddingVertical: spacing.xl },
-  actions: { gap: spacing.md },
 });

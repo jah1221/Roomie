@@ -1,54 +1,84 @@
-import { Redirect, router } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Redirect, router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, Linking, Platform, Text, TextInput, View } from 'react-native';
 
-import { AppHeader, AppScreen, PrimaryButton, RoomieMark, SecondaryButton, TextButton, TextField } from '@/components/ui';
-import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
-import { avatarOptions, validateDisplayName, type DemoAvatar } from './auth-logic';
-import { DemoNotice, authStyles } from './auth-shared';
+import { AppScreen, Card, PrimaryButton, SecondaryButton, TextButton, TextField } from '@/components/ui';
+import { typography, useRoomieTheme } from '@/theme';
+import { pastelColors, validateDisplayName, type DemoProfile } from './auth-logic';
+import { AuthHeader, DemoNotice, authStyles } from './auth-shared';
 import { useDemoAuth } from './demo-auth-context';
+import { HumanAvatarPicker, PastelColorPicker, ProfilePreview } from './profile-customization';
+import { selectLocalPhoto } from './local-photo-picker';
 
 export function ProfileSetupScreen() {
   const { colors } = useRoomieTheme();
   const { state, dispatch } = useDemoAuth();
-  const [name, setName] = useState('');
-  const [avatar, setAvatar] = useState<DemoAvatar>();
+  const profile: DemoProfile = { displayName: '', backgroundColor: pastelColors[0].value, ...state.profileDraft };
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState('');
+  const [photoSettings, setPhotoSettings] = useState(false);
+  const photoRequest = useRef(0);
+  const photoPending = useRef(false);
   const [touched, setTouched] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useFocusEffect(useCallback(() => () => {
+    photoRequest.current += 1; photoPending.current = false; setPhotoBusy(false);
+  }, []));
   if (state.stage === 'email') return <Redirect href="/auth/sign-in" />;
   if (state.stage === 'verification') return <Redirect href="/auth/verify" />;
   if (state.stage === 'complete') return <Redirect href="/auth/complete" />;
   const submit = () => {
+    if (photoPending.current) return;
     setTouched(true);
-    if (validateDisplayName(name)) { input.current?.focus(); return; }
+    if (validateDisplayName(profile.displayName)) { input.current?.focus(); return; }
     Keyboard.dismiss();
-    dispatch({ type: 'finish', profile: { displayName: name, avatar } });
+    dispatch({ type: 'finish', profile });
     router.replace('/auth/complete');
   };
   const edit = () => { dispatch({ type: 'edit' }); router.replace('/auth/sign-in'); };
+  const update = (patch: Partial<DemoProfile>) => dispatch({ type: 'updateProfile', patch });
+  const choosePhoto = async () => {
+    if (photoPending.current) return;
+    photoPending.current = true;
+    const request = ++photoRequest.current;
+    setPhotoBusy(true); setPhotoNotice(''); setPhotoSettings(false);
+    try {
+      const result = await selectLocalPhoto();
+      if (photoRequest.current !== request) return;
+      if (result.status === 'selected') update({ photoUri: result.uri, avatarId: undefined });
+      else if (result.status === 'error') { setPhotoNotice(result.message); setPhotoSettings(Boolean(result.openSettings)); }
+    } catch {
+      if (photoRequest.current === request) setPhotoNotice('The photo picker could not open. Please try again.');
+    } finally {
+      if (photoRequest.current === request) { photoPending.current = false; setPhotoBusy(false); }
+    }
+  };
   return <AppScreen keyboardAvoiding contentContainerStyle={authStyles.screen}>
-    <AppHeader title="Make yourself at home" subtitle="What should your housemates call you?" onBack={edit} backLabel="Edit email" />
-    <DemoNotice />
-    <View style={[styles.avatar, { backgroundColor: avatar ? palette[avatar] : colors.card, borderColor: colors.border }]}
-      accessible accessibilityLabel={avatar ? `${avatar} avatar preview` : 'No avatar selected'}>
-      <Text style={[typography.display, { color: avatar ? palette.charcoal : colors.text }]}>{Array.from(name.trim())[0]?.toUpperCase() || 'R'}</Text>
-    </View>
-    <TextField ref={input} label="Display name" value={name} onChangeText={setName}
-      onBlur={() => setTouched(true)} error={touched ? validateDisplayName(name) : undefined}
-      hint="2 to 80 characters. You can use a nickname." autoComplete="nickname" autoCapitalize="words"
-      maxLength={80} returnKeyType="done" onSubmitEditing={submit} />
-    <View style={authStyles.group}>
-      <Text style={[typography.label, { color: colors.text }]}>Choose an avatar color, optional</Text>
-      <View style={styles.options}>
-        {avatarOptions.map((option) => <SecondaryButton key={option} label={option[0].toUpperCase() + option.slice(1)}
-          accessibilityLabel={`${option} avatar`} accessibilityState={{ selected: avatar === option }}
-          aria-pressed={avatar === option} onPress={() => setAvatar(option)}
-          style={[styles.option, { borderColor: avatar === option ? colors.focus : colors.inputBorder }]} />)}
+    <AuthHeader title="Make yourself at home!" subtitle="What should your housemates call you?" onBack={edit} backLabel="Edit email" />
+    <Card style={authStyles.form}>
+      <ProfilePreview profile={profile} />
+      <View style={authStyles.group}>
+        <SecondaryButton label={profile.photoUri ? 'Replace Photo' : 'Upload Photo'}
+          loading={photoBusy} loadingLabel="Opening photos..." onPress={() => void choosePhoto()} />
+        {profile.photoUri && <TextButton label="Remove Photo" disabled={photoBusy} onPress={() => update({ photoUri: undefined })} />}
+        {Boolean(photoNotice) && <Text accessibilityRole="alert" style={[typography.supporting, { color: colors.error }]}>{photoNotice}</Text>}
+        {photoSettings && Platform.OS !== 'web' && <TextButton label="Open Settings" onPress={() => {
+          void Linking.openSettings().catch(() => setPhotoNotice('Settings could not open. Open your device settings manually to allow photo access.'));
+        }} />}
+        <Text style={[typography.supporting, authStyles.center, { color: colors.textSecondary }]}>Photos stay local to this demo. Nothing is uploaded.</Text>
       </View>
-      {avatar !== undefined && <TextButton label="Remove avatar" onPress={() => setAvatar(undefined)} />}
-    </View>
-    <PrimaryButton label="Continue" onPress={submit} />
-    <Text style={[typography.supporting, { color: colors.textSecondary }]}>Your demo profile stays in memory and clears when you restart the preview.</Text>
+      <TextField ref={input} label="Display name" placeholder="Your name or nickname" value={profile.displayName}
+        onChangeText={(displayName) => update({ displayName })}
+        onBlur={() => setTouched(true)} error={touched ? validateDisplayName(profile.displayName) : undefined}
+        hint="2 to 80 characters. You can use a nickname." autoComplete="nickname" autoCapitalize="words"
+        maxLength={80} returnKeyType="done" onSubmitEditing={submit} />
+      <HumanAvatarPicker value={profile.avatarId} onChange={(avatarId) => update({ avatarId, photoUri: undefined })} />
+      {profile.avatarId && <TextButton label="Remove avatar" onPress={() => update({ avatarId: undefined })} />}
+      <PastelColorPicker value={profile.backgroundColor ?? pastelColors[0].value} onChange={(backgroundColor) => update({ backgroundColor })} />
+      <PrimaryButton label="Continue" disabled={photoBusy} onPress={submit} />
+    </Card>
+    <Text style={[typography.supporting, authStyles.center, { color: colors.textSecondary }]}>Your demo profile stays in memory and clears when you restart the preview.</Text>
+    <DemoNotice />
   </AppScreen>;
 }
 
@@ -58,16 +88,10 @@ export function DemoCompleteScreen() {
   if (state.stage === 'verification') return <Redirect href="/auth/verify" />;
   if (state.stage === 'profile') return <Redirect href="/auth/profile" />;
   return <AppScreen contentContainerStyle={authStyles.screen}>
-    <RoomieMark size={160} />
-    <AppHeader title={`You're all set, ${state.profile?.displayName}!`} subtitle="Your Phase 2 preview is complete." />
+    <AuthHeader title={`You're all set, ${state.profile?.displayName}!`} subtitle="Your Phase 2 preview is complete." />
+    {state.profile && <ProfilePreview profile={state.profile} />}
     <DemoNotice />
     <PrimaryButton label="Back to welcome" onPress={() => { dispatch({ type: 'reset' }); router.replace('/'); }} />
     <SecondaryButton label="Restart demo" onPress={() => { dispatch({ type: 'reset' }); router.replace('/auth/sign-in'); }} />
   </AppScreen>;
 }
-
-const styles = StyleSheet.create({
-  avatar: { width: 96, height: 96, borderRadius: radii.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  option: { flexGrow: 1 },
-});

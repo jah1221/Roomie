@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { OnboardingProvider } from '@/features/onboarding/onboarding-context';
+import { DemoAuthProvider } from '@/features/auth/demo-auth-context';
 import { StartupGate } from '@/features/onboarding/startup-gate';
 import { lightColors } from '@/theme';
 
@@ -16,6 +17,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={DefaultTheme}>
       <OnboardingProvider>
+      <DemoAuthProvider>
       <View style={{ flex: 1, backgroundColor: lightColors.page }}
         onLayout={() => { void SplashScreen.hideAsync().catch(() => undefined); }}>
       <StatusBar style="dark" />
@@ -30,6 +32,7 @@ export default function RootLayout() {
       </View>
       <StartupGate onReady={() => setStartupReady(true)} />
       </View>
+      </DemoAuthProvider>
       </OnboardingProvider>
     </ThemeProvider>
   );

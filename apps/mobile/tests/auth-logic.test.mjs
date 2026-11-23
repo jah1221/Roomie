@@ -2,7 +2,7 @@
 import test from 'node:test';
 import {
   DEMO_CODE, DEMO_CODE_LIFETIME_MS, RESEND_DELAY_MS, initialDemoAuthState,
-  demoAuthReducer, demoCodeError, previewAuthRequest, secondsUntil, validateDisplayName, validateEmail,
+  demoAuthReducer, demoCodeError, previewAuthRequest, secondsUntil, validateDisplayName, validateEmail, humanAvatars, pastelColors,
 } from '../src/features/auth/auth-logic.ts';
 
 const now = 100_000;
@@ -58,10 +58,48 @@ test('profile requires verification and a valid name; avatar is optional', () =>
   assert.deepEqual(demoAuthReducer(finished, { type: 'reset' }), initialDemoAuthState);
 });
 
-test('avatar selection is restricted to the supplied choices', () => {
+test('avatar and background selection are restricted to the approved independent choices', () => {
   const verified = demoAuthReducer(start(), { type: 'verify', code: DEMO_CODE, now });
-  assert.equal(demoAuthReducer(verified, { type: 'finish', profile: { displayName: 'Alex', avatar: 'mint' } }).profile.avatar, 'mint');
-  assert.equal(demoAuthReducer(verified, { type: 'finish', profile: { displayName: 'Alex', avatar: 'unknown' } }), verified);
+  const profile = { displayName: 'Alex', avatarId: 'female-03', backgroundColor: '#BCE8D4' };
+  assert.deepEqual(demoAuthReducer(verified, { type: 'finish', profile }).profile, profile);
+  assert.equal(demoAuthReducer(verified, { type: 'finish', profile: { ...profile, avatarId: 'unknown' } }), verified);
+  assert.equal(demoAuthReducer(verified, { type: 'finish', profile: { ...profile, backgroundColor: '#000000' } }), verified);
+});
+
+test('the picker reserves twelve distinct human portrait slots and exactly six approved pastels', () => {
+  assert.equal(new Set(humanAvatars.map((avatar) => avatar.id)).size, 12);
+  assert.equal(humanAvatars.filter((avatar) => avatar.presentation === 'male').length, 6);
+  assert.equal(humanAvatars.filter((avatar) => avatar.presentation === 'female').length, 6);
+  assert.deepEqual(pastelColors.map((color) => color.value), ['#F4C542', '#BCE8D4', '#CDBAF5', '#FFD6C4', '#F6C7D8', '#B9D8F5']);
+});
+
+test('profile drafts survive email editing and verification without coupling avatar and background', () => {
+  const verified = demoAuthReducer(start(), { type: 'verify', code: DEMO_CODE, now });
+  const draft = demoAuthReducer(verified, { type: 'updateProfile', patch: { displayName: 'Alex', avatarId: 'male-02', backgroundColor: '#FFD6C4' } });
+  const recolored = demoAuthReducer(draft, { type: 'updateProfile', patch: { backgroundColor: '#B9D8F5' } });
+  assert.equal(recolored.profileDraft.avatarId, 'male-02');
+  assert.equal(demoAuthReducer(recolored, { type: 'updateProfile', patch: { backgroundColor: '#123456' } }), recolored);
+  const edited = demoAuthReducer(recolored, { type: 'edit' });
+  const restarted = demoAuthReducer(edited, { type: 'start', email: 'alex2@example.com', now });
+  const reverified = demoAuthReducer(restarted, { type: 'verify', code: DEMO_CODE, now });
+  assert.deepEqual(reverified.profileDraft, recolored.profileDraft);
+  assert.deepEqual(demoAuthReducer(reverified, { type: 'reset' }), initialDemoAuthState);
+});
+
+test('local photo drafts reject remote URLs and cannot select a portrait and photo together', () => {
+  const verified = demoAuthReducer(start(), { type: 'verify', code: DEMO_CODE, now });
+  for (const photoUri of ['file:///demo/avatar.jpg', 'content://photos/123', 'blob:http://localhost/123', 'data:image/png;base64,AA==']) {
+    const selected = demoAuthReducer(verified, { type: 'updateProfile', patch: { photoUri, backgroundColor: '#F6C7D8' } });
+    assert.equal(selected.profileDraft.photoUri, photoUri);
+    const recolored = demoAuthReducer(selected, { type: 'updateProfile', patch: { backgroundColor: '#CDBAF5' } });
+    assert.equal(recolored.profileDraft.photoUri, photoUri);
+    assert.equal(demoAuthReducer(selected, { type: 'updateProfile', patch: { avatarId: 'male-01' } }), selected);
+    const swapped = demoAuthReducer(selected, { type: 'updateProfile', patch: { avatarId: 'female-01', photoUri: undefined } });
+    assert.equal(swapped.profileDraft.photoUri, undefined);
+    assert.equal(swapped.profileDraft.avatarId, 'female-01');
+  }
+  assert.equal(demoAuthReducer(verified, { type: 'updateProfile', patch: { photoUri: 'https://example.com/photo.jpg' } }), verified);
+  assert.equal(demoAuthReducer(start(), { type: 'updateProfile', patch: { displayName: 'Alex' } }).profileDraft, undefined);
 });
 
 test('demo adapter has explicit success and recoverable failure paths', async () => {

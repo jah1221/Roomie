@@ -2,15 +2,41 @@
 export const DEMO_CODE = '123456';
 export const RESEND_DELAY_MS = 30_000;
 export const DEMO_CODE_LIFETIME_MS = 5 * 60_000;
-export const avatarOptions = ['lavender', 'mint', 'peach'] as const;
-export type DemoAvatar = typeof avatarOptions[number];
-export type DemoProfile = { displayName: string; avatar?: DemoAvatar };
+export const pastelColors = [
+  { label: 'Sunshine Yellow', value: '#F4C542' },
+  { label: 'Mint', value: '#BCE8D4' },
+  { label: 'Lavender', value: '#CDBAF5' },
+  { label: 'Peach', value: '#FFD6C4' },
+  { label: 'Pastel Pink', value: '#F6C7D8' },
+  { label: 'Baby Blue', value: '#B9D8F5' },
+] as const;
+
+// Stable IDs for the twelve original portraits bundled in avatar-assets.ts.
+export const humanAvatars = [
+  { id: 'male-01', label: 'Male portrait 1', presentation: 'male' },
+  { id: 'male-02', label: 'Male portrait 2', presentation: 'male' },
+  { id: 'male-03', label: 'Male portrait 3', presentation: 'male' },
+  { id: 'male-04', label: 'Male portrait 4', presentation: 'male' },
+  { id: 'male-05', label: 'Male portrait 5', presentation: 'male' },
+  { id: 'male-06', label: 'Male portrait 6', presentation: 'male' },
+  { id: 'female-01', label: 'Female portrait 1', presentation: 'female' },
+  { id: 'female-02', label: 'Female portrait 2', presentation: 'female' },
+  { id: 'female-03', label: 'Female portrait 3', presentation: 'female' },
+  { id: 'female-04', label: 'Female portrait 4', presentation: 'female' },
+  { id: 'female-05', label: 'Female portrait 5', presentation: 'female' },
+  { id: 'female-06', label: 'Female portrait 6', presentation: 'female' },
+] as const;
+export type AvatarId = typeof humanAvatars[number]['id'];
+export type PastelColor = typeof pastelColors[number]['value'];
+
+export type DemoProfile = { displayName: string; avatarId?: AvatarId; photoUri?: string; backgroundColor?: PastelColor };
 export type DemoAuthState = {
   stage: 'email' | 'verification' | 'profile' | 'complete';
   email: string;
   resendAt: number;
   expiresAt: number;
   profile?: DemoProfile;
+  profileDraft?: DemoProfile;
 };
 export const initialDemoAuthState: DemoAuthState = { stage: 'email', email: '', resendAt: 0, expiresAt: 0 };
 export type DemoAuthAction =
@@ -19,6 +45,7 @@ export type DemoAuthAction =
   | { type: 'verify'; code: string; now: number }
   | { type: 'expire' }
   | { type: 'edit' }
+  | { type: 'updateProfile'; patch: Partial<DemoProfile> }
   | { type: 'finish'; profile: DemoProfile }
   | { type: 'reset' };
 
@@ -42,11 +69,19 @@ export function secondsUntil(deadline: number, now: number): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
+function validProfileChoices(profile: DemoProfile): boolean {
+  return (profile.avatarId === undefined || humanAvatars.some((avatar) => avatar.id === profile.avatarId))
+    && (profile.backgroundColor === undefined || pastelColors.some((color) => color.value === profile.backgroundColor))
+    && (profile.photoUri === undefined || /^(file:\/\/|content:\/\/|blob:|data:image\/)/.test(profile.photoUri))
+    && !(profile.avatarId && profile.photoUri);
+}
+
 export function demoAuthReducer(state: DemoAuthState, action: DemoAuthAction): DemoAuthState {
   switch (action.type) {
     case 'start':
       if (validateEmail(action.email)) return state;
-      return { stage: 'verification', email: action.email.trim(), resendAt: action.now + RESEND_DELAY_MS,
+      return { ...(state.profileDraft ? { profileDraft: state.profileDraft } : {}),
+        stage: 'verification', email: action.email.trim(), resendAt: action.now + RESEND_DELAY_MS,
         expiresAt: action.now + DEMO_CODE_LIFETIME_MS };
     case 'resend':
       if (state.stage !== 'verification' || action.now < state.resendAt) return state;
@@ -57,10 +92,16 @@ export function demoAuthReducer(state: DemoAuthState, action: DemoAuthAction): D
     case 'expire':
       return state.stage === 'verification' ? { ...state, expiresAt: 0 } : state;
     case 'edit':
-      return { ...initialDemoAuthState, email: state.email };
+      return { ...initialDemoAuthState, email: state.email,
+        ...(state.profileDraft ? { profileDraft: state.profileDraft } : {}) };
+    case 'updateProfile': {
+      if (state.stage !== 'profile') return state;
+      const draft = { displayName: '', ...state.profileDraft, ...action.patch };
+      return validProfileChoices(draft) ? { ...state, profileDraft: draft } : state;
+    }
     case 'finish':
       if (state.stage !== 'profile' || validateDisplayName(action.profile.displayName)
-        || (action.profile.avatar !== undefined && !avatarOptions.includes(action.profile.avatar))) return state;
+        || !validProfileChoices(action.profile)) return state;
       return { ...state, stage: 'complete', profile: { ...action.profile, displayName: action.profile.displayName.trim() } };
     case 'reset': return initialDemoAuthState;
   }

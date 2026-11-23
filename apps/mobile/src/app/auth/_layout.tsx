@@ -1,7 +1,9 @@
-import { Stack } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
 import { lightColors } from '@/theme';
-import { DemoAuthProvider } from '@/features/auth/demo-auth-context';
+import { useOnboarding } from '@/features/onboarding/onboarding-context';
 
 export default function AuthLayout() {
-  return <DemoAuthProvider><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: lightColors.page } }} /></DemoAuthProvider>;
+  const { completed } = useOnboarding();
+  if (!completed) return <Redirect href="/onboarding" />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: lightColors.page } }} />;
 }

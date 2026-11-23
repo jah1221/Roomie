@@ -1,14 +1,16 @@
 ﻿import { router } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, TextInput } from 'react-native';
+import { Keyboard, Text, TextInput } from 'react-native';
 
-import { AppHeader, AppScreen, PrimaryButton, RoomieMark, TextButton, TextField } from '@/components/ui';
+import { AppScreen, Card, PrimaryButton, TextButton, TextField } from '@/components/ui';
+import { typography, useRoomieTheme } from '@/theme';
 import { validateEmail } from './auth-logic';
-import { DemoNotice, DemoRequestError, authStyles } from './auth-shared';
+import { AuthHeader, DemoNotice, DemoRequestError, DemoTools, authStyles } from './auth-shared';
 import { useDemoAuth } from './demo-auth-context';
 import { useDemoSubmission } from './use-demo-submission';
 
 export function EmailSignInScreen() {
+  const { colors } = useRoomieTheme();
   const { state, dispatch } = useDemoAuth();
   const [email, setEmail] = useState(state.email);
   const [touched, setTouched] = useState(false);
@@ -29,18 +31,24 @@ export function EmailSignInScreen() {
   };
   return (
     <AppScreen keyboardAvoiding contentContainerStyle={authStyles.screen}>
-      <AppHeader title="Your home starts here" subtitle="Sign in or get started with just your email. One less password to remember."
-        onBack={() => router.replace('/')} />
-      <RoomieMark size={120} />
-      <DemoNotice />
-      <TextField ref={input} label="Email address" value={email} onChangeText={setEmail}
-        onBlur={() => setTouched(true)} error={touched ? validateEmail(email) : undefined}
-        autoComplete="email" keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
-        maxLength={254} returnKeyType="done" disabled={busy} onSubmitEditing={() => void submit()} />
+      <AuthHeader title="Your home starts here." subtitle="Enter your email to get started or pick up where you left off."
+        onBack={() => router.canGoBack() ? router.back() : router.replace('/onboarding')} />
+      <Card style={authStyles.form}>
+        <TextField ref={input} label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail}
+          onBlur={() => setTouched(true)} error={touched ? validateEmail(email) : undefined}
+          autoComplete="email" keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+          maxLength={254} returnKeyType="done" disabled={busy} onSubmitEditing={() => void submit()} />
+        <PrimaryButton label="Continue with Email" loadingLabel="Preparing demo..." loading={busy} onPress={() => void submit()} />
+        <Text style={[typography.supporting, authStyles.center, { color: colors.textSecondary }]}>
+          No password needed.
+        </Text>
+      </Card>
       <DemoRequestError message={submission.error} />
-      <PrimaryButton label="Continue with email" loadingLabel="Preparing demo..." loading={busy} onPress={() => void submit()} />
-      <TextButton label={failNext ? 'Use successful preview' : 'Preview a connection error'} disabled={busy}
-        accessibilityState={{ selected: failNext }} onPress={() => setFailNext(!failNext)} />
+      <DemoNotice />
+      <DemoTools>
+        <TextButton label={failNext ? 'Use successful preview' : 'Preview a connection error'} disabled={busy}
+          accessibilityState={{ selected: failNext }} onPress={() => setFailNext(!failNext)} />
+      </DemoTools>
     </AppScreen>
   );
 }

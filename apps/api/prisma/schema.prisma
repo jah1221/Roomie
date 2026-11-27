@@ -1,0 +1,411 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum HouseholdStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum HouseholdRole {
+  ADMIN
+  RENTER
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  LEFT
+  REJECTED
+}
+
+enum AvailabilityBlockType {
+  BUSY
+  FREE
+}
+
+enum AvailabilitySource {
+  MANUAL
+  AI_IMPORT
+}
+
+enum ScheduleExceptionReason {
+  EXAM_WEEK
+  SCHOOL_DAY
+  GOING_HOME
+  OTHER
+}
+
+enum ScheduleExceptionOverride {
+  UNAVAILABLE
+  CUSTOM
+}
+
+enum ScheduleImportStatus {
+  PROCESSING
+  PREVIEW_READY
+  CONFIRMED
+  DISCARDED
+  FAILED
+}
+
+enum RecurrenceType {
+  DAILY
+  WEEKLY
+  ONCE
+}
+
+enum AssignmentMode {
+  ADAPTIVE
+  ROTATING
+  FIXED
+}
+
+enum WeeklyPlanStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  EXPIRED
+  SUPERSEDED
+}
+
+enum AssignmentStatus {
+  PROPOSED
+  ASSIGNED
+  COMPLETED
+  OVERDUE
+  UNRESOLVED
+  SKIPPED
+}
+
+enum PlanApprovalDecision {
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+enum ChangeRequestType {
+  REASSIGN
+  SWAP
+  DEFER_NEXT_WEEK
+}
+
+enum ChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  displayName String?
+  avatarId    String?
+  avatarBg    String?
+  photoUrl    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  sessions           Session[]
+  memberships        HouseholdMember[]
+  createdInvites     HouseholdInvite[]
+  availabilityBlocks AvailabilityBlock[]
+  scheduleExceptions ScheduleException[]
+  scheduleImports    ScheduleImport[]
+  notifications      Notification[]
+
+  @@map("users")
+}
+
+model AuthOtp {
+  id         String    @id @default(cuid())
+  email      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@map("auth_otps")
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Household {
+  id           String          @id @default(cuid())
+  name         String
+  description  String?
+  icon         String?
+  timezone     String          @default("Asia/Manila")
+  weekStartDay Int             @default(1)
+  status       HouseholdStatus @default(ACTIVE)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  members            HouseholdMember[]
+  invites            HouseholdInvite[]
+  chores             Chore[]
+  weeklyPlans        WeeklyPlan[]
+  availabilityBlocks AvailabilityBlock[]
+  scheduleExceptions ScheduleException[]
+  notifications      Notification[]
+
+  @@map("households")
+}
+
+model HouseholdMember {
+  id                   String           @id @default(cuid())
+  householdId          String
+  userId               String
+  role                 HouseholdRole    @default(RENTER)
+  participatesInChores Boolean          @default(true)
+  status               MembershipStatus @default(PENDING)
+  shareWeight          Decimal          @default(1.0) @db.Decimal(3, 2)
+  approvedAt           DateTime?
+  leftAt               DateTime?
+  createdAt            DateTime         @default(now())
+
+  household               Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user                    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fixedChores             Chore[]            @relation("FixedChoreMember")
+  assignments             ChoreAssignment[]
+  planApprovals           PlanApproval[]
+  requestedChanges        ChangeRequest[]    @relation("RequestedByMember")
+  targetedChanges         ChangeRequest[]    @relation("TargetMember")
+  completionRecords       CompletionRecord[]
+
+  @@index([householdId, status])
+  @@index([userId, status])
+  @@map("household_members")
+}
+
+model HouseholdInvite {
+  id          String    @id @default(cuid())
+  householdId String
+  code        String    @unique
+  createdById String
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+  @@map("household_invites")
+}
+
+model AvailabilityBlock {
+  id             String                @id @default(cuid())
+  userId         String
+  householdId    String
+  dayOfWeek      Int
+  startMinute    Int
+  endMinute      Int
+  blockType      AvailabilityBlockType @default(BUSY)
+  privateLabel   String?
+  source         AvailabilitySource    @default(MANUAL)
+  effectiveFrom  DateTime?
+  effectiveUntil DateTime?
+  createdAt      DateTime              @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, userId, dayOfWeek])
+  @@map("availability_blocks")
+}
+
+model ScheduleException {
+  id                   String                    @id @default(cuid())
+  userId               String
+  householdId          String
+  startDate            String
+  endDate              String
+  reasonType           ScheduleExceptionReason
+  privateNote          String?
+  availabilityOverride ScheduleExceptionOverride @default(UNAVAILABLE)
+  customFreeWindows    Json?
+  createdAt            DateTime                  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, userId, startDate, endDate])
+  @@map("schedule_exceptions")
+}
+
+model ScheduleImport {
+  id            String               @id @default(cuid())
+  userId        String
+  status        ScheduleImportStatus @default(PROCESSING)
+  extractedJson Json?
+  createdAt     DateTime             @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("schedule_imports")
+}
+
+model Chore {
+  id                String         @id @default(cuid())
+  householdId       String
+  title             String
+  description       String?
+  presetKey         String?
+  effortPoints      Int            @default(1)
+  estimatedMinutes  Int            @default(15)
+  recurrenceType    RecurrenceType @default(WEEKLY)
+  weekdaysJson      Json?
+  dueDate           String?
+  dueWindowStart    Int            @default(480)
+  dueWindowEnd      Int            @default(1320)
+  assignmentMode    AssignmentMode @default(ADAPTIVE)
+  fixedMemberId     String?
+  rotationOrderJson Json?
+  nextRotationIndex Int            @default(0)
+  isArchived        Boolean        @default(false)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  household   Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  fixedMember HouseholdMember?  @relation("FixedChoreMember", fields: [fixedMemberId], references: [id], onDelete: SetNull)
+  assignments ChoreAssignment[]
+
+  @@index([householdId, isArchived])
+  @@map("chores")
+}
+
+model WeeklyPlan {
+  id                 String           @id @default(cuid())
+  householdId        String
+  weekStartDate      String
+  version            Int              @default(1)
+  status             WeeklyPlanStatus @default(DRAFT)
+  approvalDeadlineAt DateTime
+  createdByUserId    String
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  household   Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  assignments ChoreAssignment[]
+  approvals   PlanApproval[]
+
+  @@index([householdId, weekStartDate])
+  @@map("weekly_plans")
+}
+
+model ChoreAssignment {
+  id                   String           @id @default(cuid())
+  weeklyPlanId         String
+  choreId              String
+  assignedMemberId     String?
+  dueDate              String
+  effortPointsSnapshot Int
+  status               AssignmentStatus @default(PROPOSED)
+  conflictReason       String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  weeklyPlan     WeeklyPlan        @relation(fields: [weeklyPlanId], references: [id], onDelete: Cascade)
+  chore          Chore             @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  assignedMember HouseholdMember?  @relation(fields: [assignedMemberId], references: [id], onDelete: SetNull)
+  changeRequests ChangeRequest[]
+  completion     CompletionRecord?
+
+  @@index([weeklyPlanId])
+  @@index([assignedMemberId, status])
+  @@map("chore_assignments")
+}
+
+model PlanApproval {
+  id           String               @id @default(cuid())
+  weeklyPlanId String
+  planVersion  Int
+  memberId     String
+  decision     PlanApprovalDecision
+  note         String?
+  decidedAt    DateTime             @default(now())
+
+  weeklyPlan WeeklyPlan      @relation(fields: [weeklyPlanId], references: [id], onDelete: Cascade)
+  member     HouseholdMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([weeklyPlanId, planVersion, memberId])
+  @@map("plan_approvals")
+}
+
+model ChangeRequest {
+  id                  String              @id @default(cuid())
+  assignmentId        String
+  type                ChangeRequestType
+  requestedByMemberId String
+  targetMemberId      String?
+  proposedDueDate     String?
+  reason              String
+  status              ChangeRequestStatus @default(PENDING)
+  expiresAt           DateTime
+  createdAt           DateTime            @default(now())
+  resolvedAt          DateTime?
+
+  assignment        ChoreAssignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  requestedByMember HouseholdMember  @relation("RequestedByMember", fields: [requestedByMemberId], references: [id], onDelete: Cascade)
+  targetMember      HouseholdMember? @relation("TargetMember", fields: [targetMemberId], references: [id], onDelete: SetNull)
+
+  @@index([assignmentId, status])
+  @@map("change_requests")
+}
+
+model CompletionRecord {
+  id                  String   @id @default(cuid())
+  assignmentId        String   @unique
+  completedByMemberId String
+  completedAt         DateTime @default(now())
+  creditedWeekStart   String
+  pointsAwarded       Int
+  proofPhotoUrl       String?
+  note                String?
+
+  assignment        ChoreAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  completedByMember HouseholdMember @relation(fields: [completedByMemberId], references: [id], onDelete: Cascade)
+
+  @@index([completedByMemberId, creditedWeekStart])
+  @@map("completion_records")
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  userId      String
+  householdId String?
+  type        String
+  title       String
+  body        String
+  deepLink    String?
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}

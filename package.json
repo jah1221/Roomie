@@ -6,6 +6,11 @@
   "scripts": {
     "dev:mobile": "pnpm --filter @roomie/mobile start",
     "dev:api": "pnpm --filter @roomie/api dev",
-    "test": "pnpm -r --if-present test"
+    "db:up": "docker compose up -d",
+    "db:migrate": "pnpm --filter @roomie/api run prisma:migrate",
+    "typecheck": "pnpm --filter @roomie/shared run typecheck && pnpm --filter @roomie/fairness-engine run typecheck && pnpm --filter @roomie/api run typecheck && pnpm --filter @roomie/mobile exec tsc --noEmit",
+    "test": "pnpm -r --if-present test",
+    "test:mobile": "node --test apps/mobile/tests/auth-logic.test.mjs apps/mobile/tests/photo-picker.test.mjs",
+    "test:all": "pnpm run typecheck && pnpm run test && pnpm run test:mobile"
   }
 }

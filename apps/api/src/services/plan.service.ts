@@ -1,0 +1,648 @@
+import { z } from 'zod';
+import {
+  addDaysIso,
+  calculateRollingFairness,
+  generateWeeklyPlan,
+  type EngineChore,
+  type EngineMember,
+} from '@roomie/fairness-engine';
+import {
+  CompleteAssignmentSchema,
+  CreateChangeRequestSchema,
+  IsoDateSchema,
+  RespondChangeRequestSchema,
+} from '@roomie/shared';
+import { AppError } from '../lib/errors.js';
+import type { HouseholdRepository } from '../repositories/household.repository.js';
+import type { PlanRepository } from '../repositories/plan.repository.js';
+import type { ScheduleRepository } from '../repositories/schedule.repository.js';
+
+const GeneratePlanRequestSchema = z.object({
+  weekStartDate: IsoDateSchema,
+  approvalDeadlineAt: z.string().datetime().optional(),
+});
+
+function previousThreeWeeks(weekStartDate: string): string[] {
+  return [
+    addDaysIso(weekStartDate, -21).isoDate,
+    addDaysIso(weekStartDate, -14).isoDate,
+    addDaysIso(weekStartDate, -7).isoDate,
+  ];
+}
+
+export class PlanService {
+  constructor(
+    private readonly planRepo: PlanRepository,
+    private readonly householdRepo: HouseholdRepository,
+    private readonly scheduleRepo: ScheduleRepository,
+  ) {}
+
+  async generatePlan(userId: string, householdId: string, rawInput: unknown) {
+    await this.requireActiveMember(userId, householdId);
+    const input = GeneratePlanRequestSchema.parse(rawInput);
+
+    const prevWeeks = previousThreeWeeks(input.weekStartDate);
+    const [members, chores, allBlocks, allExceptions, completions] = await Promise.all([
+      this.householdRepo.listMembers(householdId, 'ACTIVE'),
+      this.householdRepo.listChores(householdId),
+      this.scheduleRepo.listHouseholdBlocks(householdId),
+      this.scheduleRepo.listHouseholdExceptions(householdId),
+      this.planRepo.listHouseholdCompletions(householdId, prevWeeks),
+    ]);
+
+    if (chores.length === 0) {
+      throw new AppError(
+        400,
+        'NO_CHORES_DEFINED',
+        'Add at least one shared cleaning chore before generating a weekly plan.',
+      );
+    }
+
+    const engineMembers: EngineMember[] = members.map((m) => {
+      const mBlocks = allBlocks.filter((b) => b.userId === m.userId);
+      const mExceptions = allExceptions.filter((e) => e.userId === m.userId);
+      return {
+        memberId: m.id,
+        displayName: m.userId,
+        participatesInChores: m.participatesInChores,
+        targetWeekActiveDays: 7,
+        targetWeekShareWeight: m.shareWeight,
+        hasSubmittedAvailability: mBlocks.length > 0 || mExceptions.length > 0,
+        availabilityBlocks: mBlocks.map((b) => ({
+          dayOfWeek: b.dayOfWeek,
+          startMinute: b.startMinute,
+          endMinute: b.endMinute,
+          blockType: b.blockType,
+        })),
+        exceptions: mExceptions.map((e) => ({
+          startDate: e.startDate,
+          endDate: e.endDate,
+          reasonType: e.reasonType,
+          availabilityOverride: e.availabilityOverride,
+          customFreeWindows: e.customFreeWindows ?? undefined,
+        })),
+        previousWeeks: prevWeeks.map((w) => ({
+          weekStartDate: w,
+          activeDays: 7,
+          shareWeight: m.shareWeight,
+          completedPoints: completions
+            .filter((c) => c.completedByMemberId === m.id && c.creditedWeekStart === w)
+            .reduce((sum, c) => sum + c.pointsAwarded, 0),
+        })),
+      };
+    });
+
+    const engineChores: EngineChore[] = chores.map((c) => ({
+      choreId: c.id,
+      title: c.title,
+      effortPoints: (c.effortPoints === 1 || c.effortPoints === 2 || c.effortPoints === 3
+        ? c.effortPoints
+        : 1) as 1 | 2 | 3,
+      estimatedMinutes: c.estimatedMinutes,
+      recurrenceType: c.recurrenceType,
+      weekdays: c.weekdays ?? undefined,
+      dueDate: c.dueDate ?? undefined,
+      dueWindowStart: c.dueWindowStart,
+      dueWindowEnd: c.dueWindowEnd,
+      assignmentMode: c.assignmentMode,
+      fixedMemberId: c.fixedMemberId,
+    }));
+
+    const engineOutput = generateWeeklyPlan({
+      weekStartDate: input.weekStartDate,
+      previousWeekStartDates: prevWeeks,
+      members: engineMembers,
+      chores: engineChores,
+    });
+
+    const approvalDeadlineAt = input.approvalDeadlineAt
+      ? new Date(input.approvalDeadlineAt)
+      : new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const { plan, assignments } = await this.planRepo.createWeeklyPlanWithAssignments({
+      householdId,
+      weekStartDate: input.weekStartDate,
+      approvalDeadlineAt,
+      createdByUserId: userId,
+      assignments: engineOutput.assignments.map((a) => ({
+        choreId: a.choreId,
+        assignedMemberId: a.assignedMemberId,
+        dueDate: a.dueDate,
+        effortPointsSnapshot: a.effortPoints,
+        status: a.status,
+        conflictReason: a.conflictReason ?? null,
+      })),
+    });
+
+    const participatingMembers = members.filter((m) => m.participatesInChores);
+    await this.householdRepo.createNotifications(
+      participatingMembers.map((m) => ({
+        userId: m.userId,
+        householdId,
+        type: 'PLAN_READY',
+        title: 'Weekly chore plan ready for your approval',
+        body: `Review and approve your shared cleaning assignments for the week of ${input.weekStartDate}.`,
+        deepLink: `/plan/${plan.id}`,
+      })),
+    );
+
+    return {
+      plan,
+      assignments,
+      fairness: engineOutput.fairness,
+      warnings: engineOutput.warnings,
+    };
+  }
+
+  async getManagedHouseholdsOverview(userId: string) {
+    const memberships = await this.householdRepo.listUserActiveMemberships(userId);
+    const adminMemberships = memberships.filter((m) => m.role === 'ADMIN');
+
+    const units = await Promise.all(
+      adminMemberships.map(async (membership) => {
+        const hid = membership.householdId;
+        const [household, activeMembers, pendingMembers, chores, invite, plans, completions] =
+          await Promise.all([
+            this.householdRepo.findHouseholdById(hid),
+            this.householdRepo.listMembers(hid, 'ACTIVE'),
+            this.householdRepo.listMembers(hid, 'PENDING'),
+            this.householdRepo.listChores(hid),
+            this.householdRepo.findLatestActiveInvite(hid),
+            this.planRepo.listHouseholdPlans(hid),
+            this.planRepo.listHouseholdCompletions(hid),
+          ]);
+
+        if (!household || household.status !== 'ACTIVE') return null;
+
+        const latestPlan = plans[0] ?? null;
+        const assignments = latestPlan ? await this.planRepo.listPlanAssignments(latestPlan.id) : [];
+        const totalAssignments = assignments.length;
+        const completedAssignments = assignments.filter((a) => a.status === 'COMPLETED').length;
+        const choreById = new Map(chores.map((c) => [c.id, c]));
+        const assignmentById = new Map(assignments.map((a) => [a.id, a]));
+
+        const evidences = completions
+          .filter((c) => Boolean(c.proofPhotoUrl) || Boolean(c.note))
+          .sort((a, b) => b.completedAt.getTime() - a.completedAt.getTime())
+          .map((c) => {
+            const asg = assignmentById.get(c.assignmentId);
+            const chore = asg ? choreById.get(asg.choreId) : undefined;
+            return {
+              id: c.id,
+              householdId: hid,
+              householdName: household.name,
+              assignmentId: c.assignmentId,
+              choreTitle: chore?.title ?? 'Shared Cleaning',
+              completedByMemberId: c.completedByMemberId,
+              completedAt: c.completedAt.toISOString(),
+              pointsAwarded: c.pointsAwarded,
+              proofPhotoUrl: c.proofPhotoUrl,
+              note: c.note,
+            };
+          });
+
+        return {
+          id: household.id,
+          name: household.name,
+          inviteCode: invite?.code ?? '',
+          adminParticipatesInChores: membership.participatesInChores,
+          activeMembersCount: activeMembers.length,
+          pendingRequestsCount: pendingMembers.length,
+          choresCount: chores.length,
+          planStatus: latestPlan?.status ?? 'NONE',
+          totalAssignments,
+          completedAssignments,
+          evidences,
+        };
+      }),
+    );
+
+    const validUnits = units.filter((u): u is NonNullable<typeof u> => u !== null);
+    const allEvidences = validUnits
+      .flatMap((u) => u.evidences)
+      .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+
+    return { units: validUnits, evidences: allEvidences };
+  }
+
+  async getLatestPlan(userId: string, householdId: string) {
+    await this.requireActiveMember(userId, householdId);
+    const plans = await this.planRepo.listHouseholdPlans(householdId);
+    const latest = plans[0];
+    if (!latest) {
+      return { plan: null, assignments: [], approvals: [] };
+    }
+    const [assignments, approvals, completions] = await Promise.all([
+      this.planRepo.listPlanAssignments(latest.id),
+      this.planRepo.listPlanApprovals(latest.id, latest.version),
+      this.planRepo.listHouseholdCompletions(householdId),
+    ]);
+    const completionByAssignment = new Map(completions.map((c) => [c.assignmentId, c]));
+    return {
+      plan: latest,
+      assignments: assignments.map((a) => ({
+        ...a,
+        proofPhotoUrl: completionByAssignment.get(a.id)?.proofPhotoUrl ?? null,
+      })),
+      approvals,
+    };
+  }
+
+  async getPlan(userId: string, householdId: string, planId: string) {
+    await this.requireActiveMember(userId, householdId);
+    const plan = await this.planRepo.findPlanById(planId);
+    if (!plan || plan.householdId !== householdId) {
+      throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
+    }
+    const [assignments, approvals] = await Promise.all([
+      this.planRepo.listPlanAssignments(plan.id),
+      this.planRepo.listPlanApprovals(plan.id, plan.version),
+    ]);
+    return { plan, assignments, approvals };
+  }
+
+  async approvePlan(userId: string, householdId: string, planId: string) {
+    const member = await this.requireActiveMember(userId, householdId);
+    if (!member.participatesInChores) {
+      throw new AppError(
+        403,
+        'NON_PARTICIPATING_MEMBER',
+        'Only chore-participating members approve weekly chore assignments.',
+      );
+    }
+
+    const plan = await this.planRepo.findPlanById(planId);
+    if (!plan || plan.householdId !== householdId) {
+      throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
+    }
+    if (plan.status !== 'PENDING_APPROVAL') {
+      throw new AppError(
+        409,
+        'PLAN_NOT_PENDING',
+        `Cannot approve a plan in ${plan.status} status.`,
+      );
+    }
+
+    const now = new Date();
+    if (now > plan.approvalDeadlineAt) {
+      await this.planRepo.updatePlanStatus(plan.id, 'EXPIRED');
+      const members = await this.householdRepo.listMembers(householdId, 'ACTIVE');
+      await this.householdRepo.createNotifications(
+        members.map((m) => ({
+          userId: m.userId,
+          householdId,
+          type: 'PLAN_EXPIRED',
+          title: 'Weekly chore plan expired',
+          body: `The weekly plan for ${plan.weekStartDate} expired without unanimous approval. Generate a revised proposal.`,
+          deepLink: `/(tabs)/fairness`,
+        })),
+      );
+      throw new AppError(
+        409,
+        'PLAN_EXPIRED',
+        'Approval deadline has passed. Silence does not count as consent; generate a revised plan.',
+      );
+    }
+
+    const approval = await this.planRepo.upsertPlanApproval({
+      weeklyPlanId: plan.id,
+      planVersion: plan.version,
+      memberId: member.id,
+      decision: 'APPROVED',
+    });
+
+    const [activeMembers, approvals] = await Promise.all([
+      this.householdRepo.listMembers(householdId, 'ACTIVE'),
+      this.planRepo.listPlanApprovals(plan.id, plan.version),
+    ]);
+
+    const requiredMemberIds = activeMembers
+      .filter((m) => m.participatesInChores)
+      .map((m) => m.id);
+    const approvedIds = new Set(
+      approvals.filter((a) => a.decision === 'APPROVED').map((a) => a.memberId),
+    );
+    const allApproved =
+      requiredMemberIds.length > 0 &&
+      requiredMemberIds.every((id) => approvedIds.has(id));
+
+    let updatedPlan = plan;
+    if (allApproved) {
+      updatedPlan = await this.planRepo.activatePlanAndAssignments(plan.id);
+      await this.householdRepo.createNotifications(
+        activeMembers.map((m) => ({
+          userId: m.userId,
+          householdId,
+          type: 'PLAN_ACTIVATED',
+          title: 'Weekly chore plan is now active!',
+          body: `Everyone approved the shared cleaning plan for the week of ${plan.weekStartDate}.`,
+          deepLink: '/(tabs)/home',
+        })),
+      );
+    }
+
+    return { plan: updatedPlan, approval, allApproved };
+  }
+
+  async sendApprovalReminders(userId: string, householdId: string, planId: string) {
+    await this.requireActiveMember(userId, householdId);
+    const plan = await this.planRepo.findPlanById(planId);
+    if (!plan || plan.householdId !== householdId) {
+      throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
+    }
+    if (plan.status !== 'PENDING_APPROVAL') {
+      return { remindedUserIds: [] as string[] };
+    }
+
+    const [members, approvals] = await Promise.all([
+      this.householdRepo.listMembers(householdId, 'ACTIVE'),
+      this.planRepo.listPlanApprovals(plan.id, plan.version),
+    ]);
+    const approvedIds = new Set(
+      approvals.filter((a) => a.decision === 'APPROVED').map((a) => a.memberId),
+    );
+    const pendingMembers = members.filter(
+      (m) => m.participatesInChores && !approvedIds.has(m.id),
+    );
+
+    await this.householdRepo.createNotifications(
+      pendingMembers.map((m) => ({
+        userId: m.userId,
+        householdId,
+        type: 'PLAN_REMINDER',
+        title: 'Reminder: Approve your weekly chore plan',
+        body: `Your approval is still needed for the week of ${plan.weekStartDate} before the deadline.`,
+        deepLink: `/plan/${plan.id}`,
+      })),
+    );
+
+    return { remindedUserIds: pendingMembers.map((m) => m.userId) };
+  }
+
+  async createChangeRequest(userId: string, assignmentId: string, rawInput: unknown) {
+    const input = CreateChangeRequestSchema.parse(rawInput);
+    const assignment = await this.planRepo.findAssignmentById(assignmentId);
+    if (!assignment) {
+      throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Chore assignment not found.');
+    }
+    const plan = await this.planRepo.findPlanById(assignment.weeklyPlanId);
+    if (!plan) {
+      throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
+    }
+
+    const requester = await this.requireActiveMember(userId, plan.householdId);
+    if (assignment.status === 'COMPLETED') {
+      throw new AppError(409, 'ALREADY_COMPLETED', 'Completed chores cannot be reassigned.');
+    }
+    if (assignment.assignedMemberId !== requester.id && requester.role !== 'ADMIN') {
+      throw new AppError(
+        403,
+        'NOT_ASSIGNED_MEMBER',
+        'Only the assigned member or homeowner can request a reassignment or deferral.',
+      );
+    }
+
+    if (input.targetMemberId) {
+      const target = await this.householdRepo.findMemberById(input.targetMemberId);
+      if (
+        !target ||
+        target.householdId !== plan.householdId ||
+        target.status !== 'ACTIVE' ||
+        !target.participatesInChores
+      ) {
+        throw new AppError(
+          400,
+          'INVALID_TARGET_MEMBER',
+          'Target roommate must be an active participating member of this household.',
+        );
+      }
+    }
+
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    const changeRequest = await this.planRepo.createChangeRequest({
+      assignmentId: assignment.id,
+      type: input.type,
+      requestedByMemberId: requester.id,
+      targetMemberId: input.targetMemberId ?? null,
+      proposedDueDate: input.proposedDueDate ?? null,
+      reason: input.reason,
+      expiresAt,
+    });
+
+    if (input.targetMemberId) {
+      const target = await this.householdRepo.findMemberById(input.targetMemberId);
+      if (target) {
+        await this.householdRepo.createNotifications([
+          {
+            userId: target.userId,
+            householdId: plan.householdId,
+            type: 'CHANGE_REQUEST',
+            title: 'Chore reassignment request',
+            body: `A roommate asked if you can take a chore on ${assignment.dueDate}. Approve or decline — it will not be assigned unless you approve.`,
+            deepLink: `/chore/${assignment.id}`,
+          },
+        ]);
+      }
+    }
+
+    return { changeRequest };
+  }
+
+  async respondToChangeRequest(userId: string, requestId: string, rawInput: unknown) {
+    const { decision } = RespondChangeRequestSchema.parse(rawInput);
+    const req = await this.planRepo.findChangeRequestById(requestId);
+    if (!req) {
+      throw new AppError(404, 'CHANGE_REQUEST_NOT_FOUND', 'Change request not found.');
+    }
+    if (req.status !== 'PENDING') {
+      throw new AppError(409, 'CHANGE_REQUEST_RESOLVED', 'This request has already been resolved.');
+    }
+
+    const assignment = await this.planRepo.findAssignmentById(req.assignmentId);
+    if (!assignment) {
+      throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Chore assignment not found.');
+    }
+    const plan = await this.planRepo.findPlanById(assignment.weeklyPlanId);
+    if (!plan) {
+      throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
+    }
+
+    const responder = await this.requireActiveMember(userId, plan.householdId);
+
+    if (new Date() > req.expiresAt) {
+      await this.planRepo.updateChangeRequestStatus(req.id, 'EXPIRED');
+      throw new AppError(
+        409,
+        'CHANGE_REQUEST_EXPIRED',
+        'This change request expired; the existing assignment remains unchanged.',
+      );
+    }
+
+    // Consent rule: Reassignment / Swap MUST be approved by the target roommate
+    if (req.type === 'REASSIGN' || req.type === 'SWAP') {
+      if (responder.id !== req.targetMemberId) {
+        throw new AppError(
+          403,
+          'TARGET_APPROVAL_REQUIRED',
+          'Only the requested roommate can approve or decline taking this chore.',
+        );
+      }
+    } else if (responder.id === req.requestedByMemberId) {
+      throw new AppError(
+        403,
+        'OTHER_MEMBER_APPROVAL_REQUIRED',
+        'Another active member or the homeowner must approve a deferral request.',
+      );
+    }
+
+    const updatedRequest = await this.planRepo.updateChangeRequestStatus(req.id, decision);
+    let updatedAssignment = assignment;
+
+    if (decision === 'APPROVED') {
+      if (req.type === 'REASSIGN' && req.targetMemberId) {
+        updatedAssignment = await this.planRepo.updateAssignment(assignment.id, {
+          assignedMemberId: req.targetMemberId,
+          status: plan.status === 'ACTIVE' ? 'ASSIGNED' : 'PROPOSED',
+          conflictReason: null,
+        });
+      } else if (req.type === 'DEFER_NEXT_WEEK' && req.proposedDueDate) {
+        updatedAssignment = await this.planRepo.updateAssignment(assignment.id, {
+          dueDate: req.proposedDueDate,
+        });
+      }
+    }
+
+    const requester = await this.householdRepo.findMemberById(req.requestedByMemberId);
+    if (requester) {
+      await this.householdRepo.createNotifications([
+        {
+          userId: requester.userId,
+          householdId: plan.householdId,
+          type: 'CHANGE_REQUEST_RESOLVED',
+          title:
+            decision === 'APPROVED'
+              ? 'Chore request approved'
+              : 'Chore request declined',
+          body:
+            decision === 'APPROVED'
+              ? 'Your roommate approved your chore change request.'
+              : 'Your roommate declined the request; the original assignment remains in place.',
+          deepLink: `/chore/${assignment.id}`,
+        },
+      ]);
+    }
+
+    return { changeRequest: updatedRequest, assignment: updatedAssignment };
+  }
+
+  async completeAssignment(userId: string, assignmentId: string, rawInput: unknown) {
+    const input = CompleteAssignmentSchema.parse(rawInput);
+    const assignment = await this.planRepo.findAssignmentById(assignmentId);
+    if (!assignment) {
+      throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Chore assignment not found.');
+    }
+    const plan = await this.planRepo.findPlanById(assignment.weeklyPlanId);
+    if (!plan) {
+      throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
+    }
+
+    const member = await this.requireActiveMember(userId, plan.householdId);
+    if (assignment.assignedMemberId !== member.id) {
+      throw new AppError(
+        403,
+        'ONLY_ASSIGNEE_CAN_COMPLETE',
+        'Only the assigned roommate can mark this chore as done.',
+      );
+    }
+
+    const existingCompletion = await this.planRepo.findCompletionByAssignmentId(assignment.id);
+    if (existingCompletion || assignment.status === 'COMPLETED') {
+      throw new AppError(409, 'ALREADY_COMPLETED', 'This chore has already been marked as done.');
+    }
+
+    const result = await this.planRepo.completeAssignmentAtomically({
+      assignmentId: assignment.id,
+      completedByMemberId: member.id,
+      creditedWeekStart: plan.weekStartDate,
+      pointsAwarded: assignment.effortPointsSnapshot,
+      proofPhotoUrl: input.proofPhotoUrl ?? null,
+      note: input.note ?? null,
+    });
+
+    const admins = (await this.householdRepo.listMembers(plan.householdId, 'ACTIVE')).filter(
+      (m) => m.role === 'ADMIN' && m.userId !== userId,
+    );
+    await this.householdRepo.createNotifications(
+      admins.map((admin) => ({
+        userId: admin.userId,
+        householdId: plan.householdId,
+        type: 'CHORE_COMPLETED',
+        title: 'Shared chore marked as done',
+        body: input.proofPhotoUrl
+          ? 'A roommate completed a shared chore and attached photo proof.'
+          : 'A roommate completed a shared chore.',
+        deepLink: `/chore/${assignment.id}`,
+      })),
+    );
+
+    return result;
+  }
+
+  async getHouseholdFairness(userId: string, householdId: string, weekStartDate: string) {
+    await this.requireActiveMember(userId, householdId);
+    const validWeek = IsoDateSchema.parse(weekStartDate);
+    const prevWeeks = previousThreeWeeks(validWeek);
+    const [members, completions] = await Promise.all([
+      this.householdRepo.listMembers(householdId, 'ACTIVE'),
+      this.planRepo.listHouseholdCompletions(householdId, [...prevWeeks, validWeek]),
+    ]);
+
+    const engineMembers: EngineMember[] = members.map((m) => ({
+      memberId: m.id,
+      displayName: m.userId,
+      participatesInChores: m.participatesInChores,
+      targetWeekActiveDays: 7,
+      targetWeekShareWeight: m.shareWeight,
+      hasSubmittedAvailability: true,
+      availabilityBlocks: [],
+      exceptions: [],
+      previousWeeks: prevWeeks.map((w) => ({
+        weekStartDate: w,
+        activeDays: 7,
+        shareWeight: m.shareWeight,
+        completedPoints: completions
+          .filter((c) => c.completedByMemberId === m.id && c.creditedWeekStart === w)
+          .reduce((sum, c) => sum + c.pointsAwarded, 0),
+      })),
+    }));
+
+    const currentWeekPointsByMember: Record<string, number> = {};
+    let currentWeekTotal = 0;
+    for (const m of members) {
+      const pts = completions
+        .filter((c) => c.completedByMemberId === m.id && c.creditedWeekStart === validWeek)
+        .reduce((sum, c) => sum + c.pointsAwarded, 0);
+      currentWeekPointsByMember[m.id] = pts;
+      currentWeekTotal += pts;
+    }
+
+    return {
+      weekStartDate: validWeek,
+      previousWeekStartDates: prevWeeks,
+      fairness: calculateRollingFairness(
+        engineMembers,
+        prevWeeks,
+        currentWeekPointsByMember,
+        currentWeekTotal,
+      ),
+    };
+  }
+
+  private async requireActiveMember(userId: string, householdId: string) {
+    const member = await this.householdRepo.findMemberByUserAndHousehold(userId, householdId);
+    if (!member || member.status !== 'ACTIVE') {
+      throw new AppError(403, 'FORBIDDEN_HOUSEHOLD', 'Active household membership is required.');
+    }
+    return member;
+  }
+}

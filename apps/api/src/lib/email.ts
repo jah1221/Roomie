@@ -1,0 +1,129 @@
+import nodemailer from 'nodemailer';
+import type { ApiEnv } from '../config/env.js';
+
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  text: string;
+}
+
+export interface EmailSender {
+  send(message: EmailMessage): Promise<void>;
+}
+
+export class ConsoleEmailSender implements EmailSender {
+  readonly sent: EmailMessage[] = [];
+
+  async send(message: EmailMessage): Promise<void> {
+    this.sent.push(message);
+    if (process.env.NODE_ENV !== 'test') {
+      console.info(`[Roomie Email -> ${message.to}] ${message.subject}\n${message.text}`);
+    }
+  }
+}
+
+export class ResendEmailSender implements EmailSender {
+  constructor(
+    private readonly apiKey: string,
+    private readonly from: string,
+  ) {}
+
+  async send(message: EmailMessage): Promise<void> {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: this.from,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Resend email delivery failed (${res.status}): ${body}`);
+    }
+  }
+}
+
+export class GmailSmtpEmailSender implements EmailSender {
+  private readonly transporter: nodemailer.Transporter;
+
+  constructor(
+    private readonly gmailUser: string,
+    gmailAppPassword: string,
+    private readonly from: string,
+  ) {
+    this.transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: gmailUser,
+        pass: gmailAppPassword.replace(/\s+/g, ''),
+      },
+    });
+  }
+
+  async send(message: EmailMessage): Promise<void> {
+    await this.transporter.sendMail({
+      from: this.from || `Roomie <${this.gmailUser}>`,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+    });
+  }
+}
+
+export class GenericSmtpEmailSender implements EmailSender {
+  private readonly transporter: nodemailer.Transporter;
+
+  constructor(
+    host: string,
+    port: number,
+    user: string,
+    pass: string,
+    private readonly from: string,
+  ) {
+    this.transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+    });
+  }
+
+  async send(message: EmailMessage): Promise<void> {
+    await this.transporter.sendMail({
+      from: this.from,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+    });
+  }
+}
+
+export function createEmailSender(env: ApiEnv): EmailSender {
+  if (env.EMAIL_PROVIDER === 'smtp' && env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
+    return new GenericSmtpEmailSender(
+      env.SMTP_HOST,
+      env.SMTP_PORT,
+      env.SMTP_USER,
+      env.SMTP_PASS,
+      env.EMAIL_FROM || `Roomie <${env.SMTP_USER}>`,
+    );
+  }
+  if (env.EMAIL_PROVIDER === 'gmail' && env.GMAIL_USER && env.GMAIL_APP_PASSWORD) {
+    return new GmailSmtpEmailSender(
+      env.GMAIL_USER,
+      env.GMAIL_APP_PASSWORD,
+      env.EMAIL_FROM || `Roomie <${env.GMAIL_USER}>`,
+    );
+  }
+  if (env.EMAIL_PROVIDER === 'resend' && env.RESEND_API_KEY) {
+    return new ResendEmailSender(env.RESEND_API_KEY, env.EMAIL_FROM);
+  }
+  return new ConsoleEmailSender();
+}

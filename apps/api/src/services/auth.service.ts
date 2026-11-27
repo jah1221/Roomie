@@ -1,0 +1,218 @@
+import {
+  RequestOtpSchema,
+  UpdateProfileSchema,
+  VerifyOtpSchema,
+} from '@roomie/shared';
+import type { ApiEnv } from '../config/env.js';
+import {
+  generateOpaqueToken,
+  generateSixDigitOtp,
+  hmacSha256,
+  safeEqualHex,
+  signAccessToken,
+} from '../lib/crypto.js';
+import type { EmailSender } from '../lib/email.js';
+import { AppError } from '../lib/errors.js';
+import type { AuthRepository, UserRecord } from '../repositories/auth.repository.js';
+
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const OTP_MAX_PER_WINDOW = 5;
+const OTP_MAX_ATTEMPTS = 5;
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  displayName: string | null;
+  avatarId: string | null;
+  avatarBg: string | null;
+  photoUrl: string | null;
+  profileCompleted: boolean;
+}
+
+export function toPublicUser(user: UserRecord): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    avatarId: user.avatarId,
+    avatarBg: user.avatarBg,
+    photoUrl: user.photoUrl,
+    profileCompleted: Boolean(user.displayName && user.displayName.trim().length > 0),
+  };
+}
+
+export class AuthService {
+  constructor(
+    private readonly repo: AuthRepository,
+    private readonly emailSender: EmailSender,
+    private readonly env: ApiEnv,
+  ) {}
+
+  async requestOtp(rawInput: unknown): Promise<{ expiresInSeconds: number }> {
+    const { email } = RequestOtpSchema.parse(rawInput);
+    const normalizedEmail = email.toLowerCase();
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - OTP_RATE_WINDOW_MS);
+
+    const recentCount = await this.repo.countRecentOtps(normalizedEmail, windowStart);
+    if (recentCount >= OTP_MAX_PER_WINDOW) {
+      throw new AppError(
+        429,
+        'OTP_RATE_LIMITED',
+        'Too many verification codes requested. Please wait a few minutes and try again.',
+      );
+    }
+
+    const code = generateSixDigitOtp();
+    const codeHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
+
+    await this.repo.createOtp({ email: normalizedEmail, codeHash, expiresAt });
+    await this.emailSender.send({
+      to: normalizedEmail,
+      subject: 'Your Roomie verification code',
+      text: `Your Roomie sign-in code is ${code}. It expires in 10 minutes.`,
+    });
+
+    return { expiresInSeconds: Math.floor(OTP_TTL_MS / 1000) };
+  }
+
+  async verifyOtp(rawInput: unknown): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresInSeconds: number;
+    user: PublicUser;
+  }> {
+    const { email, code } = VerifyOtpSchema.parse(rawInput);
+    const normalizedEmail = email.toLowerCase();
+    const now = new Date();
+
+    const otp = await this.repo.findLatestActiveOtp(normalizedEmail);
+    if (!otp) {
+      throw new AppError(400, 'OTP_NOT_FOUND', 'No active verification code found. Request a new one.');
+    }
+
+    if (otp.expiresAt <= now) {
+      throw new AppError(400, 'OTP_EXPIRED', 'Verification code has expired. Request a new one.');
+    }
+
+    if (otp.attempts >= OTP_MAX_ATTEMPTS) {
+      throw new AppError(
+        429,
+        'OTP_MAX_ATTEMPTS',
+        'Too many incorrect attempts. Please request a new verification code.',
+      );
+    }
+
+    const expectedHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    if (!safeEqualHex(otp.codeHash, expectedHash)) {
+      await this.repo.incrementOtpAttempts(otp.id);
+      throw new AppError(400, 'OTP_INVALID', 'Invalid verification code.');
+    }
+
+    await this.repo.consumeOtp(otp.id, now);
+
+    let user = await this.repo.findUserByEmail(normalizedEmail);
+    if (!user) {
+      user = await this.repo.createUser(normalizedEmail);
+    }
+    if (user.deletedAt) {
+      throw new AppError(403, 'ACCOUNT_DELETED', 'This account has been deactivated.');
+    }
+
+    return this.issueSessionTokens(user, now);
+  }
+
+  async refreshSession(refreshToken: string): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresInSeconds: number;
+    user: PublicUser;
+  }> {
+    if (!refreshToken || refreshToken.trim().length < 16) {
+      throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is missing or invalid.');
+    }
+
+    const now = new Date();
+    const tokenHash = hmacSha256(refreshToken, this.env.JWT_SECRET);
+    const session = await this.repo.findSessionByTokenHash(tokenHash);
+
+    if (!session) {
+      throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Session not found.');
+    }
+
+    if (session.revokedAt) {
+      // Reuse of a revoked token: revoke all sessions for safety
+      await this.repo.revokeAllUserSessions(session.userId, now);
+      throw new AppError(401, 'REFRESH_TOKEN_REUSED', 'Session was revoked. Please sign in again.');
+    }
+
+    if (session.expiresAt <= now) {
+      throw new AppError(401, 'REFRESH_TOKEN_EXPIRED', 'Session expired. Please sign in again.');
+    }
+
+    const user = await this.repo.findUserById(session.userId);
+    if (!user || user.deletedAt) {
+      throw new AppError(401, 'USER_NOT_FOUND', 'User account is unavailable.');
+    }
+
+    await this.repo.revokeSession(session.id, now);
+    return this.issueSessionTokens(user, now);
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    if (!refreshToken) return;
+    const tokenHash = hmacSha256(refreshToken, this.env.JWT_SECRET);
+    const session = await this.repo.findSessionByTokenHash(tokenHash);
+    if (session && !session.revokedAt) {
+      await this.repo.revokeSession(session.id, new Date());
+    }
+  }
+
+  async getMe(userId: string): Promise<PublicUser> {
+    const user = await this.repo.findUserById(userId);
+    if (!user || user.deletedAt) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    return toPublicUser(user);
+  }
+
+  async updateMe(userId: string, rawInput: unknown): Promise<PublicUser> {
+    const parsed = UpdateProfileSchema.parse(rawInput);
+    const existing = await this.repo.findUserById(userId);
+    if (!existing || existing.deletedAt) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    const updated = await this.repo.updateUserProfile(userId, parsed);
+    return toPublicUser(updated);
+  }
+
+  private async issueSessionTokens(user: UserRecord, now: Date) {
+    const accessToken = signAccessToken(
+      user.id,
+      user.email,
+      this.env.JWT_SECRET,
+      this.env.ACCESS_TOKEN_TTL_SECONDS,
+      now.getTime(),
+    );
+    const refreshToken = generateOpaqueToken(32);
+    const refreshTokenHash = hmacSha256(refreshToken, this.env.JWT_SECRET);
+    const refreshExpiresAt = new Date(
+      now.getTime() + this.env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    await this.repo.createSession({
+      userId: user.id,
+      refreshTokenHash,
+      expiresAt: refreshExpiresAt,
+    });
+
+    return {
+      accessToken,
+      refreshToken,
+      expiresInSeconds: this.env.ACCESS_TOKEN_TTL_SECONDS,
+      user: toPublicUser(user),
+    };
+  }
+}

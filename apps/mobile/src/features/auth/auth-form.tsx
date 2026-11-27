@@ -1,54 +1,113 @@
 ﻿import { router } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Text, TextInput } from 'react-native';
+import { Keyboard, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
-import { AppScreen, Card, PrimaryButton, TextButton, TextField } from '@/components/ui';
-import { typography, useRoomieTheme } from '@/theme';
+import { AppScreen, Card, PrimaryButton, TextField } from '@/components/ui';
+import { RoomieApiError } from '@/services/api-client';
+import { spacing, typography, useRoomieTheme } from '@/theme';
+import { useAuth } from './auth-context';
 import { validateEmail } from './auth-logic';
-import { AuthHeader, DemoNotice, DemoRequestError, DemoTools, authStyles } from './auth-shared';
-import { useDemoAuth } from './demo-auth-context';
-import { useDemoSubmission } from './use-demo-submission';
+import { AuthHeader, DemoRequestError, authStyles } from './auth-shared';
 
 export function EmailSignInScreen() {
   const { colors } = useRoomieTheme();
-  const { state, dispatch } = useDemoAuth();
-  const [email, setEmail] = useState(state.email);
+  const { state, setRememberMe, requestOtp } = useAuth();
+  const [email, setEmail] = useState(state.pendingEmail);
   const [touched, setTouched] = useState(false);
-  const [failNext, setFailNext] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [requestError, setRequestError] = useState('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const submission = useDemoSubmission();
-  const busy = submission.status === 'loading';
+
   const submit = async () => {
     if (busy) return;
     setTouched(true);
-    if (validateEmail(email)) { input.current?.focus(); return; }
+    if (validateEmail(email)) {
+      input.current?.focus();
+      return;
+    }
     Keyboard.dismiss();
-    const success = await submission.submit(failNext);
-    setFailNext(false);
-    if (!success) return;
-    dispatch({ type: 'start', email, now: Date.now() });
-    router.replace('/auth/verify');
+    setBusy(true);
+    setRequestError('');
+    try {
+      await requestOtp(email, state.rememberMe);
+      router.replace('/auth/verify');
+    } catch (err) {
+      setRequestError(
+        err instanceof RoomieApiError
+          ? err.message
+          : 'Could not reach the Roomie server. Check that your API server is running.',
+      );
+    } finally {
+      setBusy(false);
+    }
   };
+
   return (
     <AppScreen keyboardAvoiding contentContainerStyle={authStyles.screen}>
-      <AuthHeader title="Your home starts here." subtitle="Enter your email to get started or pick up where you left off."
-        onBack={() => router.canGoBack() ? router.back() : router.replace('/onboarding')} />
+      <AuthHeader
+        title="Your home starts here."
+        subtitle="Enter your email to sign in or create your Roomie account."
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/onboarding'))}
+      />
       <Card style={authStyles.form}>
-        <TextField ref={input} label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail}
-          onBlur={() => setTouched(true)} error={touched ? validateEmail(email) : undefined}
-          autoComplete="email" keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
-          maxLength={254} returnKeyType="done" disabled={busy} onSubmitEditing={() => void submit()} />
-        <PrimaryButton label="Continue with Email" loadingLabel="Preparing demo..." loading={busy} onPress={() => void submit()} />
+        <TextField
+          ref={input}
+          label="Email address"
+          placeholder="you@example.com"
+          value={email}
+          onChangeText={setEmail}
+          onBlur={() => setTouched(true)}
+          error={touched ? validateEmail(email) : undefined}
+          autoComplete="email"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={254}
+          returnKeyType="done"
+          disabled={busy}
+          onSubmitEditing={() => void submit()}
+        />
+
+        <View style={[styles.rememberRow, { borderColor: colors.border }]}>
+          <View style={styles.rememberText}>
+            <Text style={[typography.label, { color: colors.text }]}>Remember me</Text>
+            <Text style={[typography.supporting, { color: colors.textSecondary }]}>
+              Stay signed in on this device until you log out.
+            </Text>
+          </View>
+          <Switch
+            value={state.rememberMe}
+            onValueChange={setRememberMe}
+            disabled={busy}
+            accessibilityLabel="Remember me"
+          />
+        </View>
+
+        <PrimaryButton
+          label="Continue with Email"
+          loadingLabel="Sending code..."
+          loading={busy}
+          onPress={() => void submit()}
+        />
         <Text style={[typography.supporting, authStyles.center, { color: colors.textSecondary }]}>
-          No password needed.
+          We&apos;ll send a 6-digit verification code. No password needed.
         </Text>
       </Card>
-      <DemoRequestError message={submission.error} />
-      <DemoNotice />
-      <DemoTools>
-        <TextButton label={failNext ? 'Use successful preview' : 'Preview a connection error'} disabled={busy}
-          accessibilityState={{ selected: failNext }} onPress={() => setFailNext(!failNext)} />
-      </DemoTools>
+      <DemoRequestError message={requestError} />
     </AppScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  rememberText: {
+    flex: 1,
+    gap: 2,
+  },
+});

@@ -6,3 +6,4 @@ export { TextField, type TextFieldProps } from './text-field';
 export { StatusChip, type StatusChipProps } from './status-chip';
 export { EmptyState, type EmptyStateProps } from './empty-state';
 export { RoomieMark } from './roomie-mark';
+export { SegmentedPills, type SegmentedPillOption, type SegmentedPillsProps } from './segmented-pills';

@@ -6,18 +6,24 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { OnboardingProvider } from '@/features/onboarding/onboarding-context';
-import { DemoAuthProvider } from '@/features/auth/demo-auth-context';
+import { AuthProvider } from '@/features/auth/auth-context';
+import { RoomieWorkspaceProvider } from '@/features/household/household-context';
 import { StartupGate } from '@/features/onboarding/startup-gate';
 import { lightColors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+export const unstable_settings = {
+  initialRouteName: '(main)',
+};
 
 export default function RootLayout() {
   const [startupReady, setStartupReady] = useState(false);
   return (
     <ThemeProvider value={DefaultTheme}>
       <OnboardingProvider>
-      <DemoAuthProvider>
+      <AuthProvider>
+      <RoomieWorkspaceProvider>
       <View style={{ flex: 1, backgroundColor: lightColors.page }}
         onLayout={() => { void SplashScreen.hideAsync().catch(() => undefined); }}>
       <StatusBar style="dark" />
@@ -28,11 +34,15 @@ export default function RootLayout() {
         <Stack.Screen name="(main)" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="auth" />
+        <Stack.Screen name="household" />
+        <Stack.Screen name="(owner)" />
+        <Stack.Screen name="(dorm)" />
       </Stack>
       </View>
       <StartupGate onReady={() => setStartupReady(true)} />
       </View>
-      </DemoAuthProvider>
+      </RoomieWorkspaceProvider>
+      </AuthProvider>
       </OnboardingProvider>
     </ThemeProvider>
   );

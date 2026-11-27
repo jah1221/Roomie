@@ -1,15 +1,35 @@
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppScreen, Card, PrimaryButton, RoomieMark } from '@/components/ui';
+import { AppScreen, Card, PrimaryButton, RoomieMark, TextButton } from '@/components/ui';
+import { useAuth } from '@/features/auth/auth-context';
+import { useRoomieWorkspace } from '@/features/household/household-context';
 import { spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function HomeScreen() {
   const { colors } = useRoomieTheme();
+  const { isAuthenticated, state: authState } = useAuth();
+  const { household, isHomeowner, hydrated: workspaceHydrated } = useRoomieWorkspace();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+
+  if (authState.hydrating || (isAuthenticated && !workspaceHydrated)) {
+    return (
+      <View style={[styles.loadingScreen, { backgroundColor: colors.page }]}>
+        <ActivityIndicator size="large" color={colors.text} />
+      </View>
+    );
+  }
+
+  if (isAuthenticated) {
+    if (!authState.user?.profileCompleted) return <Redirect href="/auth/profile" />;
+    if (isHomeowner) return <Redirect href="/(owner)/units" />;
+    if (household?.membershipStatus === 'ACTIVE') return <Redirect href="/(dorm)/home" />;
+    if (household?.membershipStatus === 'PENDING') return <Redirect href="/household/pending" />;
+    return <Redirect href="/household" />;
+  }
   const availableWidth = Math.max(0, width - insets.left - insets.right - spacing.xxl * 2);
   const availableHeight = height - insets.top - insets.bottom;
   const compact = availableWidth < 320 || availableHeight < 700;
@@ -39,6 +59,8 @@ export default function HomeScreen() {
 
       <PrimaryButton label="Get started" style={styles.fullWidth} onPress={() => router.push('/onboarding')} />
 
+      <TextButton label="Already have an account? Sign in" onPress={() => router.push('/auth/sign-in')} />
+
       <Text style={[typography.supporting, styles.centerText, styles.fullWidth, { color: colors.textSecondary }]}>
         Your home. Your team. Our balance.
       </Text>
@@ -47,6 +69,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { justifyContent: 'center', alignItems: 'center', gap: spacing.xxl, maxWidth: 440 },
   compactContent: { gap: spacing.lg },
   hero: { width: '100%', alignItems: 'center', justifyContent: 'center' },

@@ -233,7 +233,7 @@ export class HouseholdService {
         type: 'JOIN_APPROVED',
         title: 'Welcome to your household!',
         body: `Your request to join ${household?.name ?? 'the household'} was approved. Upload your class schedule to get started.`,
-        deepLink: '/(tabs)/schedule',
+        deepLink: '/(dorm)/schedule',
       },
     ]);
 
@@ -282,7 +282,7 @@ export class HouseholdService {
         type: 'MEMBER_LEFT',
         title: 'A household member left',
         body: `A member left ${household?.name ?? 'the household'}. Any unfinished chores have been flagged as unresolved.`,
-        deepLink: '/(tabs)/household',
+        deepLink: '/(dorm)/members',
       });
     }
 
@@ -293,7 +293,7 @@ export class HouseholdService {
         type: 'ADMIN_SUCCEEDED',
         title: 'You are now the household Admin',
         body: `The previous admin left ${household?.name ?? 'the household'}, so admin management transferred automatically to you.`,
-        deepLink: '/(tabs)/household',
+        deepLink: '/(dorm)/members',
       });
     }
 
@@ -348,7 +348,7 @@ export class HouseholdService {
         type: 'MEMBER_LEFT',
         title: 'A roommate was removed',
         body: `A tenant was removed from ${household?.name ?? 'the household'}. Any unfinished chores were marked unresolved for reassignment.`,
-        deepLink: '/(main)/(dorm)/members',
+        deepLink: '/(dorm)/members',
       });
     }
 

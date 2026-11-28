@@ -144,7 +144,7 @@ export class PlanService {
         type: 'PLAN_READY',
         title: 'Weekly chore plan ready for your approval',
         body: `Review and approve your shared cleaning assignments for the week of ${input.weekStartDate}.`,
-        deepLink: `/plan/${plan.id}`,
+        deepLink: '/(dorm)/fairness',
       })),
     );
 
@@ -296,7 +296,7 @@ export class PlanService {
           type: 'PLAN_EXPIRED',
           title: 'Weekly chore plan expired',
           body: `The weekly plan for ${plan.weekStartDate} expired without unanimous approval. Generate a revised proposal.`,
-          deepLink: `/(tabs)/fairness`,
+          deepLink: '/(dorm)/fairness',
         })),
       );
       throw new AppError(
@@ -338,7 +338,7 @@ export class PlanService {
           type: 'PLAN_ACTIVATED',
           title: 'Weekly chore plan is now active!',
           body: `Everyone approved the shared cleaning plan for the week of ${plan.weekStartDate}.`,
-          deepLink: '/(tabs)/home',
+          deepLink: '/(dorm)/home',
         })),
       );
     }
@@ -374,7 +374,7 @@ export class PlanService {
         type: 'PLAN_REMINDER',
         title: 'Reminder: Approve your weekly chore plan',
         body: `Your approval is still needed for the week of ${plan.weekStartDate} before the deadline.`,
-        deepLink: `/plan/${plan.id}`,
+        deepLink: '/(dorm)/fairness',
       })),
     );
 
@@ -438,7 +438,7 @@ export class PlanService {
           type: 'CHORE_REMINDER',
           title: `Chore reminder from ${unitName}`,
           body: `You have ${count} pending shared cleaning ${count === 1 ? 'chore' : 'chores'} this week. Tap to view and mark done.`,
-          deepLink: '/(main)/(dorm)/home',
+          deepLink: '/(dorm)/home',
         };
       }),
     );
@@ -551,7 +551,9 @@ export class PlanService {
     if (assignment.status === 'COMPLETED') {
       throw new AppError(409, 'ALREADY_COMPLETED', 'Completed chores cannot be reassigned.');
     }
-    if (assignment.assignedMemberId !== requester.id) {
+    const canDeferUnresolved =
+      input.type === 'DEFER_NEXT_WEEK' && assignment.status === 'UNRESOLVED';
+    if (!canDeferUnresolved && assignment.assignedMemberId !== requester.id) {
       throw new AppError(
         403,
         'NOT_ASSIGNED_MEMBER',
@@ -596,7 +598,7 @@ export class PlanService {
             type: 'CHANGE_REQUEST',
             title: 'Chore reassignment request',
             body: `A roommate asked if you can take a chore on ${assignment.dueDate}. Approve or decline — it will not be assigned unless you approve.`,
-            deepLink: `/chore/${assignment.id}`,
+            deepLink: '/(dorm)/fairness',
           },
         ]);
       }
@@ -712,7 +714,7 @@ export class PlanService {
             decision === 'APPROVED'
               ? 'Your roommate approved your chore change request.'
               : 'Your roommate declined the request; the original assignment remains in place.',
-          deepLink: `/chore/${assignment.id}`,
+          deepLink: '/(dorm)/fairness',
         },
       ]);
     }
@@ -766,7 +768,7 @@ export class PlanService {
         body: input.proofPhotoUrl
           ? 'A roommate completed a shared chore and attached photo proof.'
           : 'A roommate completed a shared chore.',
-        deepLink: `/chore/${assignment.id}`,
+        deepLink: '/(owner)/evidences',
       })),
     );
 

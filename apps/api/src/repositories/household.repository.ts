@@ -552,9 +552,18 @@ export class PrismaHouseholdRepository implements HouseholdRepository {
           status: { in: ['PROPOSED', 'ASSIGNED', 'OVERDUE'] },
         },
         data: {
+          assignedMemberId: null,
           status: 'UNRESOLVED',
           conflictReason: 'Assigned member left the household.',
         },
+      });
+
+      await tx.changeRequest.updateMany({
+        where: {
+          status: 'PENDING',
+          OR: [{ requestedByMemberId: memberId }, { targetMemberId: memberId }],
+        },
+        data: { status: 'EXPIRED' },
       });
 
       const remaining = await tx.householdMember.findMany({

@@ -15,6 +15,7 @@ import {
 import { AppScreen, Card, EmptyState, PrimaryButton, StatusChip } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
+import { NotificationBellButton } from '@/features/notifications/notification-bell-button';
 import { shareInviteCode } from '@/features/pwa/share-invite';
 import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
 
@@ -175,6 +176,7 @@ export default function OwnerUnitsScreen() {
             />
             {evidences.length > 0 && <View style={styles.notifDot} />}
           </Pressable>
+          <NotificationBellButton />
         </View>
       </View>
 

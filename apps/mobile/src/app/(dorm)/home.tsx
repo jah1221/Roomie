@@ -30,6 +30,7 @@ import {
   type ReassignCandidatesResult,
   useRoomieWorkspace,
 } from '@/features/household/household-context';
+import { NotificationBellButton } from '@/features/notifications/notification-bell-button';
 import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 const REASSIGN_REASONS = [
@@ -297,22 +298,7 @@ export default function DormHomeScreen() {
               />
             )}
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open Fairness & Approvals"
-            onPress={() => router.push('/(dorm)/fairness')}
-            style={({ pressed }) => [
-              styles.circleIconBtn,
-              webPillShadow,
-              pressed && styles.pressed,
-            ]}>
-            <SymbolView
-              name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }}
-              tintColor={colors.text}
-              size={18}
-            />
-            {household.planStatus === 'PENDING_APPROVAL' && <View style={styles.notifDot} />}
-          </Pressable>
+          <NotificationBellButton />
         </View>
       </View>
 

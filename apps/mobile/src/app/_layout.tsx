@@ -8,6 +8,8 @@ import { View } from 'react-native';
 import { OnboardingProvider } from '@/features/onboarding/onboarding-context';
 import { AuthProvider } from '@/features/auth/auth-context';
 import { RoomieWorkspaceProvider } from '@/features/household/household-context';
+import { LiveNotificationBanner } from '@/features/notifications/live-notification-banner';
+import { NotificationsProvider } from '@/features/notifications/notifications-context';
 import { StartupGate } from '@/features/onboarding/startup-gate';
 import { PwaInstallBanner } from '@/features/pwa/pwa-install-banner';
 import { lightColors } from '@/theme';
@@ -24,6 +26,7 @@ export default function RootLayout() {
     <ThemeProvider value={DefaultTheme}>
       <OnboardingProvider>
       <AuthProvider>
+      <NotificationsProvider>
       <RoomieWorkspaceProvider>
       <View style={{ flex: 1, backgroundColor: lightColors.page }}
         onLayout={() => { void SplashScreen.hideAsync().catch(() => undefined); }}>
@@ -38,13 +41,16 @@ export default function RootLayout() {
         <Stack.Screen name="household" />
         <Stack.Screen name="(owner)" />
         <Stack.Screen name="unit-monitor" />
+        <Stack.Screen name="notifications" />
         <Stack.Screen name="(dorm)" />
       </Stack>
       </View>
       <StartupGate onReady={() => setStartupReady(true)} />
+      {startupReady && <LiveNotificationBanner />}
       {startupReady && <PwaInstallBanner />}
       </View>
       </RoomieWorkspaceProvider>
+      </NotificationsProvider>
       </AuthProvider>
       </OnboardingProvider>
     </ThemeProvider>

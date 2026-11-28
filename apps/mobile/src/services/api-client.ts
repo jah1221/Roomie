@@ -168,9 +168,46 @@ export const roomieApi = {
       accessToken,
     });
   },
+  removeHouseholdMember(accessToken: string, householdId: string, memberId: string) {
+    return requestJson<{
+      departedMember: { id: string; userId: string; status: string };
+      unresolvedAssignmentsCount: number;
+    }>(`/households/${householdId}/members/${memberId}`, {
+      method: 'DELETE',
+      accessToken,
+    });
+  },
+  sendChoreReminders(accessToken: string, householdId: string) {
+    return requestJson<{
+      notifiedCount: number;
+      remindedUserIds: string[];
+      reason: 'CHORE_REMINDER' | 'APPROVAL_REMINDER' | 'NO_PLAN' | 'NO_ACTIVE_PLAN' | 'ALL_COMPLETED';
+    }>(`/households/${householdId}/reminders/send`, {
+      method: 'POST',
+      accessToken,
+    });
+  },
   listNotifications(accessToken: string) {
-    return requestJson<{ notifications: unknown[] }>('/notifications', {
+    return requestJson<{
+      notifications: Array<{
+        id: string;
+        userId: string;
+        householdId: string | null;
+        type: string;
+        title: string;
+        body: string;
+        deepLink: string | null;
+        readAt: string | null;
+        createdAt: string;
+      }>;
+    }>('/notifications', {
       method: 'GET',
+      accessToken,
+    });
+  },
+  markAllNotificationsRead(accessToken: string) {
+    return requestJson<{ updatedCount: number }>('/notifications/read-all', {
+      method: 'POST',
       accessToken,
     });
   },

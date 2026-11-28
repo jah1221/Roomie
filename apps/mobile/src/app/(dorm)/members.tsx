@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import {
   AppHeader,
@@ -23,10 +23,12 @@ export default function DormMembersScreen() {
     household,
     toggleAdminParticipation,
     leaveHousehold,
+    removeMember,
     markNotificationRead,
   } = useRoomieWorkspace();
 
   const [copied, setCopied] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   if (!household) return null;
 
@@ -39,6 +41,28 @@ export default function DormMembersScreen() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
+  };
+
+  const confirmRemoveMember = (memberId: string, name: string) => {
+    const runRemoval = async () => {
+      setRemovingId(memberId);
+      try {
+        await removeMember(memberId);
+      } finally {
+        setRemovingId(null);
+      }
+    };
+    const msg = `Remove ${name} from ${household.name}? Their unfinished chores will be marked unresolved for reassignment.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(msg)) {
+        void runRemoval();
+      }
+      return;
+    }
+    Alert.alert('Remove Tenant?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => void runRemoval() },
+    ]);
   };
 
   const confirmLeave = () => {
@@ -124,7 +148,21 @@ export default function DormMembersScreen() {
                   : 'Student Renter'}
               </Text>
             </View>
-            <StatusChip label="Active" tone="success" />
+            <View style={styles.memberActions}>
+              <StatusChip label="Active" tone="success" />
+              {household.myRole === 'ADMIN' && member.role !== 'ADMIN' && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${member.name}`}
+                  disabled={removingId === member.id}
+                  onPress={() => confirmRemoveMember(member.id, member.name)}
+                  style={styles.removePill}>
+                  <Text style={styles.removePillText}>
+                    {removingId === member.id ? '...' : 'Remove'}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         ))}
       </Card>
@@ -193,6 +231,24 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingTop: spacing.sm,
     borderTopWidth: 1,
+  },
+  memberActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  removePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: '#FEECE9',
+    borderWidth: 1,
+    borderColor: '#F5C2B8',
+  },
+  removePillText: {
+    color: '#B42318',
+    fontSize: 12,
+    fontWeight: '700',
   },
   unreadDot: {
     width: 8,

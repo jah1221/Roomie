@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   AppScreen,
@@ -56,11 +56,14 @@ export default function UnitMonitorScreen() {
     loading,
     refreshWorkspace,
     generateWeeklyPlan,
-    sendPlanReminder,
+    sendChoreReminders,
+    removeMember,
     addChore,
   } = useRoomieWorkspace();
 
   const [planBusy, setPlanBusy] = useState(false);
+  const [remindBusy, setRemindBusy] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [notice, setNotice] = useState('');
   const [showAddChore, setShowAddChore] = useState(false);
@@ -123,6 +126,59 @@ export default function UnitMonitorScreen() {
     } finally {
       setPlanBusy(false);
     }
+  };
+
+  const handleSendReminders = async () => {
+    setRemindBusy(true);
+    setNotice('');
+    try {
+      const res = await sendChoreReminders();
+      if (res.notifiedCount > 0) {
+        setNotice(
+          `Sent app reminders to ${res.notifiedCount} tenant${res.notifiedCount === 1 ? '' : 's'}!`,
+        );
+      } else if (res.reason === 'ALL_COMPLETED') {
+        setNotice('All chores in this unit are already completed!');
+      } else {
+        setNotice('No pending approvals or chores to remind right now.');
+      }
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not send reminders right now.');
+    } finally {
+      setRemindBusy(false);
+    }
+  };
+
+  const handleRemoveTenant = (memberId: string, name: string) => {
+    const runRemoval = async () => {
+      setRemovingId(memberId);
+      setNotice('');
+      try {
+        const res = await removeMember(memberId);
+        setNotice(
+          res.unresolvedAssignmentsCount > 0
+            ? `${name} was removed. ${res.unresolvedAssignmentsCount} unfinished chore(s) marked unresolved for reassignment.`
+            : `${name} was removed from ${household.name}.`,
+        );
+      } catch (err) {
+        setNotice(err instanceof Error ? err.message : 'Could not remove tenant.');
+      } finally {
+        setRemovingId(null);
+      }
+    };
+
+    const msg = `Remove ${name} from ${household.name}? Their unfinished chores will be marked unresolved for reassignment.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(msg)) {
+        void runRemoval();
+      }
+      return;
+    }
+
+    Alert.alert('Remove Tenant?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => void runRemoval() },
+    ]);
   };
 
   const handleAddChore = async () => {
@@ -279,8 +335,14 @@ export default function UnitMonitorScreen() {
             loadingLabel="Creating..."
             onPress={() => void handleCreateWeeklyPlan()}
           />
-          {household.planStatus === 'PENDING_APPROVAL' && (
-            <SecondaryButton label="Remind" size="sm" onPress={() => void sendPlanReminder()} />
+          {(household.planStatus === 'PENDING_APPROVAL' || household.planStatus === 'ACTIVE') && (
+            <SecondaryButton
+              label="Send Reminders"
+              size="sm"
+              loading={remindBusy}
+              loadingLabel="Sending..."
+              onPress={() => void handleSendReminders()}
+            />
           )}
         </View>
 
@@ -321,10 +383,26 @@ export default function UnitMonitorScreen() {
             {member.role === 'ADMIN' ? (
               <StatusChip label="Owner" tone="warning" />
             ) : (
-              <StatusChip
-                label={member.hasSubmittedAvailability ? 'Schedule Ready' : 'Waiting'}
-                tone={member.hasSubmittedAvailability ? 'success' : 'neutral'}
-              />
+              <View style={styles.memberActions}>
+                <StatusChip
+                  label={member.hasSubmittedAvailability ? 'Schedule Ready' : 'Waiting'}
+                  tone={member.hasSubmittedAvailability ? 'success' : 'neutral'}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${member.name}`}
+                  disabled={removingId === member.id}
+                  onPress={() => handleRemoveTenant(member.id, member.name)}
+                  style={({ pressed }) => [
+                    styles.removePill,
+                    pressed && styles.pressed,
+                    removingId === member.id && { opacity: 0.5 },
+                  ]}>
+                  <Text style={styles.removePillText}>
+                    {removingId === member.id ? '...' : 'Remove'}
+                  </Text>
+                </Pressable>
+              </View>
             )}
           </View>
         ))}
@@ -592,6 +670,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  memberActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  removePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: '#FEECE9',
+    borderWidth: 1,
+    borderColor: '#F5C2B8',
+  },
+  removePillText: {
+    color: '#B42318',
+    fontSize: 12,
+    fontWeight: '700',
   },
   memberAvatar: {
     width: 34,

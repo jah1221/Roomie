@@ -247,6 +247,8 @@ interface WorkspaceContextValue {
   generateWeeklyPlan: () => Promise<void>;
   approveWeeklyPlan: () => Promise<void>;
   sendPlanReminder: () => Promise<void>;
+  sendChoreReminders: () => Promise<{ notifiedCount: number; reason: string }>;
+  removeMember: (memberId: string) => Promise<{ unresolvedAssignmentsCount: number }>;
   markAssignmentDone: (
     assignmentId: string,
     proofPhoto?: UploadablePhoto | null,
@@ -910,6 +912,19 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
     setHousehold(null);
   };
 
+  const removeMember = async (memberId: string) => {
+    if (!household) return { unresolvedAssignmentsCount: 0 };
+    const res = await roomieApi.removeHouseholdMember(requireToken(), household.id, memberId);
+    await refreshWorkspace(household.id);
+    return { unresolvedAssignmentsCount: res.unresolvedAssignmentsCount ?? 0 };
+  };
+
+  const sendChoreReminders = async () => {
+    if (!household) return { notifiedCount: 0, reason: 'NO_PLAN' };
+    const res = await roomieApi.sendChoreReminders(requireToken(), household.id);
+    return { notifiedCount: res.notifiedCount, reason: res.reason };
+  };
+
   const markNotificationRead = async (id: string) => {
     await roomieApi.markNotificationRead(requireToken(), id);
     await refreshWorkspace();
@@ -941,6 +956,8 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
         generateWeeklyPlan,
         approveWeeklyPlan,
         sendPlanReminder,
+        sendChoreReminders,
+        removeMember,
         markAssignmentDone,
         getReassignCandidates,
         deferAssignmentToDate,

@@ -34,13 +34,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build shared workspace packages
+        run: |
+          pnpm --filter @roomie/shared run build
+          pnpm --filter @roomie/fairness-engine run build
+
       - name: Generate Prisma client
         run: pnpm --filter @roomie/api run prisma:generate
 
-      - name: Run typechecks and all automated tests
-        run: pnpm run test:all
-
-      - name: Verify PWA web production export
+      - name: Verify PWA web production export (and generate Expo typed routes)
         env:
           EXPO_PUBLIC_API_URL: https://api.roomie.example
         run: pnpm --filter @roomie/mobile run build:web
+
+      - name: Run typechecks and all automated tests
+        run: pnpm run test:all

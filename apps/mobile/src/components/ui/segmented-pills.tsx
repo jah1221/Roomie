@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 
@@ -13,6 +13,21 @@ export interface SegmentedPillsProps<T extends string> {
   onChange: (value: T) => void;
 }
 
+const webTrackClay =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow: 'inset 0 2px 5px rgba(139, 115, 85, 0.09)',
+      } as object)
+    : undefined;
+
+const webActivePillClay =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0 4px 10px rgba(221, 176, 47, 0.28), inset 0 2px 2px rgba(255, 255, 255, 0.5)',
+      } as object)
+    : undefined;
+
 export function SegmentedPills<T extends string>({
   options,
   value,
@@ -23,7 +38,11 @@ export function SegmentedPills<T extends string>({
   return (
     <View
       accessibilityRole="radiogroup"
-      style={[styles.group, { backgroundColor: colors.disabled, borderColor: colors.border }]}>
+      style={[
+        styles.group,
+        webTrackClay,
+        { backgroundColor: '#F1ECE2', borderColor: '#E8E2D5' },
+      ]}>
       {options.map((opt) => {
         const selected = opt.value === value;
         return (
@@ -35,6 +54,7 @@ export function SegmentedPills<T extends string>({
             style={({ pressed }) => [
               styles.pill,
               selected && { backgroundColor: colors.primary },
+              selected && webActivePillClay,
               !selected && pressed && { backgroundColor: colors.secondaryPressed },
             ]}>
             <Text
@@ -60,21 +80,23 @@ const styles = StyleSheet.create({
   group: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    padding: spacing.xs,
+    padding: 5,
     borderRadius: radii.pill,
     borderWidth: 1,
     gap: spacing.xs,
   },
   pill: {
     flexGrow: 1,
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
     textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

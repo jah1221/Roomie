@@ -40,11 +40,18 @@ export default function DormTabsLayout() {
         tabBarLabelStyle: styles.tabLabel,
         tabBarStyle: {
           backgroundColor: colors.card,
-          borderTopColor: colors.border,
+          borderTopColor: '#EFE9DD',
           borderTopWidth: 1,
-          height: 68,
-          paddingTop: spacing.xs,
+          borderTopLeftRadius: 28,
+          borderTopRightRadius: 28,
+          height: 72,
+          paddingTop: spacing.xs + 2,
           paddingBottom: spacing.sm,
+          shadowColor: '#8B7355',
+          shadowOpacity: 0.08,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: -4 },
+          elevation: 8,
         },
       }}>
       <Tabs.Screen
@@ -119,13 +126,13 @@ export default function DormTabsLayout() {
 const styles = StyleSheet.create({
   iconPill: {
     paddingHorizontal: spacing.md,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
+    paddingVertical: 4,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconPillActive: {
-    backgroundColor: palette.yellow,
+    backgroundColor: '#FBE49B',
   },
   tabLabel: {
     fontSize: 11,

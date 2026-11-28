@@ -1,113 +1,317 @@
 import { router } from 'expo-router';
-import { Share, StyleSheet, Text, View } from 'react-native';
-
+import { SymbolView } from 'expo-symbols';
+import { useMemo, useState } from 'react';
 import {
-  AppHeader,
-  AppScreen,
-  Card,
-  EmptyState,
-  PrimaryButton,
-  SecondaryButton,
-  StatusChip,
-  TextButton,
-} from '@/components/ui';
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { AppScreen, Card, EmptyState, PrimaryButton, StatusChip } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
+import { shareInviteCode } from '@/features/pwa/share-invite';
 import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
+
+const AVATAR_SWATCHES = [palette.mint, palette.lavender, palette.peach, palette.yellow] as const;
+
+type UnitFilter = 'ALL' | 'ACTIVE' | 'NEEDS_PLAN';
+
+const webPillShadow =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0 6px 14px rgba(139, 115, 85, 0.08), inset 0 2px 3px rgba(255, 255, 255, 0.92)',
+      } as object)
+    : undefined;
+
+const webYellowPillShadow =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0 6px 16px rgba(221, 176, 47, 0.30), inset 0 2px 3px rgba(255, 255, 255, 0.5)',
+      } as object)
+    : undefined;
+
+function getInitials(name: string): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'R'
+  );
+}
+
+function buildCurrentWeekDays() {
+  const today = new Date();
+  const day = today.getDay(); // 0=Sun..6=Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() + diffToMonday);
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+  return labels.map((label, idx) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + idx);
+    const isToday =
+      d.getDate() === today.getDate() &&
+      d.getMonth() === today.getMonth() &&
+      d.getFullYear() === today.getFullYear();
+    return {
+      key: `${label}-${d.getDate()}`,
+      label,
+      dateNum: d.getDate(),
+      isToday,
+    };
+  });
+}
 
 export default function OwnerUnitsScreen() {
   const { colors } = useRoomieTheme();
   const { state: authState } = useAuth();
   const { managedUnits, evidences, loading, refreshWorkspace, selectHousehold } =
     useRoomieWorkspace();
+  const [openingUnitId, setOpeningUnitId] = useState<string | null>(null);
+  const [copiedUnitId, setCopiedUnitId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<UnitFilter>('ALL');
 
+  const weekDays = useMemo(() => buildCurrentWeekDays(), []);
+  const displayName = authState.user?.displayName ?? 'Homeowner';
   const totalTenants = managedUnits.reduce((sum, u) => sum + u.activeMembersCount, 0);
-  const totalPending = managedUnits.reduce((sum, u) => sum + u.pendingRequestsCount, 0);
 
-  const handleOpenUnit = async (unitId: string) => {
-    await selectHousehold(unitId);
-    router.push('/(dorm)/home');
+  const filteredUnits = managedUnits.filter((unit) => {
+    if (filter === 'ACTIVE') return unit.planStatus === 'ACTIVE';
+    if (filter === 'NEEDS_PLAN') return unit.planStatus !== 'ACTIVE';
+    return true;
+  });
+
+  const handleOpenUnit = async (unitId: string, adminLivesInside: boolean) => {
+    setOpeningUnitId(unitId);
+    try {
+      await selectHousehold(unitId);
+      if (adminLivesInside) {
+        router.push('/(dorm)/home');
+      } else {
+        router.push('/unit-monitor');
+      }
+    } catch (err) {
+      Alert.alert(
+        'Could not open unit',
+        err instanceof Error ? err.message : 'Please check your connection and try again.',
+      );
+    } finally {
+      setOpeningUnitId(null);
+    }
   };
 
-  const handleShareCode = async (unitName: string, inviteCode: string) => {
-    try {
-      await Share.share({
-        message: `Join "${unitName}" on Roomie using invite code: ${inviteCode}`,
-      });
-    } catch {
-      // Dismissed share sheet
+  const handleShareCode = async (unitId: string, unitName: string, inviteCode: string) => {
+    const outcome = await shareInviteCode(unitName, inviteCode);
+    if (outcome === 'copied') {
+      setCopiedUnitId(unitId);
+      setTimeout(() => setCopiedUnitId((cur) => (cur === unitId ? null : cur)), 2000);
     }
   };
 
   return (
-    <AppScreen tabbed contentContainerStyle={styles.container}>
-      <AppHeader
-        title={`Welcome, ${authState.user?.displayName ?? 'Homeowner'}`}
-        subtitle="Monitor cleanliness progress, tenant requests, and photo proofs across all your dorm units."
-      />
-
-      <Card style={[styles.card, styles.summaryCard]}>
-        <View style={styles.statsRow}>
-          <View style={styles.statCell}>
-            <Text style={[typography.title, { color: colors.text }]}>{managedUnits.length}</Text>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>Dorm Units</Text>
+    <AppScreen tabbed wide contentContainerStyle={styles.container}>
+      {/* Greeting Top Bar */}
+      <View style={styles.greetingBar}>
+        <View style={styles.greetingLeft}>
+          <View style={[styles.avatarCircle, webPillShadow]}>
+            <Text style={[typography.label, { color: palette.charcoal }]}>
+              {getInitials(displayName)}
+            </Text>
           </View>
-          <View style={styles.statCell}>
-            <Text style={[typography.title, { color: colors.text }]}>{totalTenants}</Text>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>Members</Text>
-          </View>
-          <View style={styles.statCell}>
-            <Text style={[typography.title, { color: colors.text }]}>{evidences.length}</Text>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>Evidences</Text>
+          <View style={styles.flex}>
+            <Text style={[typography.label, { color: colors.text }]} numberOfLines={1}>
+              Hello {displayName}
+            </Text>
+            <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+              Welcome Back • {managedUnits.length} unit{managedUnits.length === 1 ? '' : 's'}
+            </Text>
           </View>
         </View>
 
-        {totalPending > 0 && (
-          <StatusChip
-            label={`${totalPending} pending join request${totalPending > 1 ? 's' : ''}`}
-            tone="warning"
-          />
-        )}
-
-        <View style={styles.actionRow}>
-          <PrimaryButton
-            label="+ Add Dorm Unit"
-            style={styles.flex}
-            onPress={() => router.push('/household/create')}
-          />
-          <SecondaryButton
-            label="Refresh"
-            loading={loading}
-            loadingLabel="..."
+        <View style={styles.topIconRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Refresh units"
             onPress={() => void refreshWorkspace()}
-          />
+            style={({ pressed }) => [
+              styles.circleIconBtn,
+              webPillShadow,
+              pressed && styles.pressed,
+            ]}>
+            {loading ? (
+              <ActivityIndicator size="small" color={colors.text} />
+            ) : (
+              <SymbolView
+                name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
+                tintColor={colors.text}
+                size={18}
+              />
+            )}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Photo evidences"
+            onPress={() => router.push('/(owner)/evidences')}
+            style={({ pressed }) => [
+              styles.circleIconBtn,
+              webPillShadow,
+              pressed && styles.pressed,
+            ]}>
+            <SymbolView
+              name={{ ios: 'photo.on.rectangle.angled', android: 'photo_library', web: 'photo_library' }}
+              tintColor={colors.text}
+              size={18}
+            />
+            {evidences.length > 0 && <View style={styles.notifDot} />}
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Hero Weekly Strip Card */}
+      <Card variant="highlight" style={styles.heroCard}>
+        <View style={styles.rowBetween}>
+          <View style={styles.flex}>
+            <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
+              Check your units today
+            </Text>
+            <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+              {totalTenants} active members • {evidences.length} photo proofs
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.weekRow}>
+          {weekDays.map((day) => (
+            <View
+              key={day.key}
+              style={[
+                styles.dayPill,
+                day.isToday ? [styles.dayPillActive, webYellowPillShadow] : styles.dayPillIdle,
+              ]}>
+              <View style={[styles.dateCircle, day.isToday && styles.dateCircleActive]}>
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.tabular,
+                    { color: colors.text, fontWeight: day.isToday ? '800' : '600' },
+                  ]}>
+                  {day.dateNum}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.dayLabel,
+                  { color: day.isToday ? palette.charcoal : colors.textSecondary },
+                ]}>
+                {day.label}
+              </Text>
+            </View>
+          ))}
         </View>
       </Card>
 
-      <View style={styles.sectionHeader}>
-        <Text style={[typography.heading, { color: colors.text }]}>Your Households</Text>
-        <Text style={[typography.caption, { color: colors.textSecondary }]}>
-          {managedUnits.length} active
-        </Text>
-      </View>
+      {/* Filter Pills Row + Add Unit CTA */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterRow}>
+        {(
+          [
+            {
+              key: 'ALL',
+              label: `All Units (${managedUnits.length})`,
+              icon: { ios: 'building.2.fill', android: 'apartment', web: 'apartment' },
+            },
+            {
+              key: 'ACTIVE',
+              label: 'Active Plan',
+              icon: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
+            },
+            {
+              key: 'NEEDS_PLAN',
+              label: 'Needs Plan',
+              icon: { ios: 'calendar.badge.plus', android: 'event', web: 'event' },
+            },
+          ] as const
+        ).map((item) => {
+          const active = filter === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              accessibilityRole="button"
+              onPress={() => setFilter(item.key)}
+              style={[
+                styles.filterPill,
+                active ? [styles.filterPillActive, webYellowPillShadow] : [styles.filterPillIdle, webPillShadow],
+              ]}>
+              <SymbolView
+                name={item.icon}
+                tintColor={active ? palette.charcoal : colors.textSecondary}
+                size={15}
+              />
+              <Text
+                style={[
+                  typography.caption,
+                  { color: active ? palette.charcoal : colors.text, fontWeight: '700' },
+                ]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
 
-      {managedUnits.length === 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/household/create')}
+          style={[styles.filterPill, styles.addPill, webPillShadow]}>
+          <SymbolView
+            name={{ ios: 'plus', android: 'add', web: 'add' }}
+            tintColor="#8F6210"
+            size={15}
+          />
+          <Text style={[typography.caption, { color: '#8F6210', fontWeight: '700' }]}>
+            Add Unit
+          </Text>
+        </Pressable>
+      </ScrollView>
+
+      {/* Unit Cards */}
+      {filteredUnits.length === 0 ? (
         <EmptyState
-          title="No dorm units yet"
-          description="Create your first dorm unit, pick shared cleaning chores, and invite your tenants."
+          title={managedUnits.length === 0 ? 'No dorm units yet' : 'No units match this filter'}
+          description={
+            managedUnits.length === 0
+              ? 'Create your first dorm unit, pick shared cleaning chores, and invite your tenants.'
+              : 'Try switching to All Units above.'
+          }
+          action={
+            managedUnits.length === 0
+              ? { label: '+ Create Dorm Unit', onPress: () => router.push('/household/create') }
+              : undefined
+          }
         />
       ) : (
-        managedUnits.map((unit) => {
+        filteredUnits.map((unit, idx) => {
           const pct =
             unit.totalAssignments > 0
               ? Math.round((unit.completedAssignments / unit.totalAssignments) * 100)
               : 0;
+          const isOpening = openingUnitId === unit.id;
+
           return (
-            <Card key={unit.id} style={styles.card}>
+            <Card key={unit.id} style={styles.unitCard}>
               <View style={styles.rowBetween}>
-                <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
-                  {unit.name}
-                </Text>
                 <StatusChip
                   label={
                     unit.planStatus === 'ACTIVE'
@@ -124,60 +328,125 @@ export default function OwnerUnitsScreen() {
                         : 'neutral'
                   }
                 />
+                <Text style={[typography.caption, styles.tabular, { color: colors.textSecondary }]}>
+                  {pct}% done
+                </Text>
               </View>
 
-              <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-                {unit.activeMembersCount}/10 members • {unit.choresCount} shared chores • Invite:{' '}
-                {unit.inviteCode || '—'}
-              </Text>
+              <View style={styles.unitTitleBlock}>
+                <Text style={[typography.heading, styles.unitTitle, { color: colors.text }]}>
+                  {unit.name}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+                  {unit.completedAssignments}/{unit.totalAssignments} chores done this week
+                </Text>
+              </View>
 
-              {unit.pendingRequestsCount > 0 && (
-                <StatusChip
-                  label={`${unit.pendingRequestsCount} tenant request${unit.pendingRequestsCount > 1 ? 's' : ''} waiting`}
-                  tone="warning"
-                />
-              )}
-
-              <View style={styles.progressWrap}>
-                <View style={styles.rowBetween}>
-                  <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                    Weekly cleaning progress
-                  </Text>
+              <View style={styles.metaPillRow}>
+                <View style={styles.metaPill}>
+                  <SymbolView
+                    name={{ ios: 'checklist', android: 'checklist', web: 'checklist' }}
+                    tintColor={colors.textSecondary}
+                    size={13}
+                  />
                   <Text style={[typography.caption, { color: colors.text }]}>
-                    {unit.completedAssignments}/{unit.totalAssignments} done ({pct}%)
+                    {unit.choresCount} shared chores
                   </Text>
                 </View>
-                <View style={[styles.barTrack, { backgroundColor: colors.disabled }]}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      { width: `${Math.max(pct, unit.completedAssignments > 0 ? 10 : 0)}%` },
-                    ]}
-                  />
-                </View>
-              </View>
 
-              <View style={styles.actionRow}>
-                <PrimaryButton
-                  label="Monitor & Manage"
-                  style={styles.flex}
-                  onPress={() => void handleOpenUnit(unit.id)}
-                />
                 {Boolean(unit.inviteCode) && (
-                  <SecondaryButton
-                    label="Share Code"
-                    onPress={() => void handleShareCode(unit.name, unit.inviteCode)}
-                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Copy invite code ${unit.inviteCode}`}
+                    onPress={() => void handleShareCode(unit.id, unit.name, unit.inviteCode)}
+                    style={({ pressed }) => [
+                      styles.metaPill,
+                      copiedUnitId === unit.id && { backgroundColor: '#DCFCE7' },
+                      pressed && styles.pressed,
+                    ]}>
+                    <SymbolView
+                      name={
+                        copiedUnitId === unit.id
+                          ? { ios: 'checkmark', android: 'check', web: 'check' }
+                          : { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' }
+                      }
+                      tintColor={copiedUnitId === unit.id ? '#15803D' : '#8F6210'}
+                      size={13}
+                    />
+                    <Text
+                      selectable
+                      style={[
+                        typography.caption,
+                        { color: copiedUnitId === unit.id ? '#15803D' : '#8F6210' },
+                      ]}>
+                      {copiedUnitId === unit.id ? 'Copied!' : `Code: ${unit.inviteCode}`}
+                    </Text>
+                  </Pressable>
                 )}
               </View>
 
-              <TextButton
-                label="View Photo Evidences"
-                onPress={() => router.push('/(owner)/evidences')}
-              />
+              {/* Signature Golden Action Bar with Member Bubbles + Circular Arrow CTA */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Monitor ${unit.name}`}
+                disabled={isOpening}
+                onPress={() => void handleOpenUnit(unit.id, unit.adminParticipatesInChores)}
+                style={({ pressed }) => [
+                  styles.goldenBar,
+                  webYellowPillShadow,
+                  pressed && styles.pressed,
+                ]}>
+                <View style={styles.memberCluster}>
+                  <View style={styles.avatarStack}>
+                    {Array.from({ length: Math.min(3, Math.max(1, unit.activeMembersCount)) }).map(
+                      (_, avatarIdx) => (
+                        <View
+                          key={avatarIdx}
+                          style={[
+                            styles.miniAvatar,
+                            {
+                              backgroundColor:
+                                AVATAR_SWATCHES[(idx + avatarIdx) % AVATAR_SWATCHES.length],
+                              marginLeft: avatarIdx === 0 ? 0 : -10,
+                            },
+                          ]}>
+                          <SymbolView
+                            name={{ ios: 'person.fill', android: 'person', web: 'person' }}
+                            tintColor={palette.charcoal}
+                            size={12}
+                          />
+                        </View>
+                      ),
+                    )}
+                  </View>
+                  <View style={styles.countBubble}>
+                    <Text style={[typography.caption, styles.tabular, { color: palette.charcoal }]}>
+                      {unit.activeMembersCount}/10
+                    </Text>
+                  </View>
+                  <Text style={[typography.supporting, styles.monitorLabel]}>
+                    {isOpening ? 'Opening...' : 'Monitor Unit'}
+                  </Text>
+                </View>
+
+                <View style={styles.arrowCircle}>
+                  {isOpening ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.arrowText}>↗</Text>
+                  )}
+                </View>
+              </Pressable>
             </Card>
           );
         })
+      )}
+
+      {managedUnits.length > 0 && (
+        <PrimaryButton
+          label="+ Add Dorm Unit"
+          onPress={() => router.push('/household/create')}
+        />
       )}
     </AppScreen>
   );
@@ -185,15 +454,204 @@ export default function OwnerUnitsScreen() {
 
 const styles = StyleSheet.create({
   container: { gap: spacing.lg },
-  card: { gap: spacing.md, padding: spacing.xl },
-  summaryCard: { backgroundColor: '#FFF9E6', borderColor: palette.yellow },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: spacing.xs },
-  statCell: { alignItems: 'center', gap: 2 },
-  sectionHeader: {
+  greetingBar: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: spacing.xs,
+    gap: spacing.md,
+  },
+  greetingLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  avatarCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: palette.yellow,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  circleIconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EFEAE0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifDot: {
+    position: 'absolute',
+    top: 9,
+    right: 9,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E11D48',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  heroCard: {
+    gap: spacing.md,
+    backgroundColor: '#FFFDF5',
+    borderColor: '#F6E8BE',
+  },
+  heroTitle: {
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.4,
+  },
+  weekRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 5,
+  },
+  dayPill: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    borderRadius: radii.pill,
+    gap: 4,
+  },
+  dayPillIdle: {
+    backgroundColor: '#F3EFE6',
+  },
+  dayPillActive: {
+    backgroundColor: palette.yellow,
+  },
+  dateCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateCircleActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  dayLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 2,
+  },
+  filterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.sm + 1,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  filterPillIdle: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#EFEAE0',
+  },
+  filterPillActive: {
+    backgroundColor: palette.yellow,
+    borderColor: '#E8B830',
+  },
+  addPill: {
+    backgroundColor: '#FDF4DC',
+    borderColor: '#F5E4B6',
+  },
+  unitCard: {
+    gap: spacing.md,
+    backgroundColor: '#FFFEFA',
+  },
+  unitTitleBlock: {
+    gap: 2,
+  },
+  unitTitle: {
+    fontSize: 21,
+    lineHeight: 27,
+    letterSpacing: -0.3,
+  },
+  metaPillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  metaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F6F2E9',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  goldenBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: palette.yellow,
+    borderRadius: radii.pill,
+    paddingLeft: spacing.md,
+    paddingRight: 6,
+    paddingVertical: 6,
+    marginTop: spacing.xs,
+  },
+  memberCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+  },
+  avatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  miniAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countBubble: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+  },
+  monitorLabel: {
+    color: palette.charcoal,
+    fontWeight: '700',
+  },
+  arrowCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: palette.charcoal,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrowText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '700',
   },
   rowBetween: {
     flexDirection: 'row',
@@ -202,8 +660,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   flex: { flex: 1 },
-  progressWrap: { gap: spacing.xs },
-  barTrack: { height: 10, borderRadius: radii.pill, overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: radii.pill, backgroundColor: palette.yellow },
-  actionRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  tabular: { fontVariant: ['tabular-nums'] },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
 });

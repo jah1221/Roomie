@@ -1,7 +1,11 @@
 import { Platform, type TextStyle } from 'react-native';
 
 const bodyFont = Platform.select({ ios: 'system-ui', android: 'normal', default: 'system-ui' });
-const headingFont = Platform.select({ ios: 'ui-rounded', android: 'normal', default: 'system-ui' });
+const headingFont = Platform.select({
+  ios: 'ui-rounded',
+  android: 'normal',
+  default: "'Nunito', ui-rounded, system-ui, sans-serif",
+});
 
 export const typography = {
   display: { fontFamily: headingFont, fontSize: 32, lineHeight: 40, fontWeight: '800' },

@@ -1,1 +1,1 @@
-export const radii = { control: 12, card: 16, hero: 24, pill: 999 } as const;
+export const radii = { control: 18, card: 26, hero: 32, pill: 999 } as const;

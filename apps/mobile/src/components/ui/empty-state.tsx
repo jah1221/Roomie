@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View, type ViewProps } from 'react-native';
+import { Platform, StyleSheet, Text, View, type ViewProps } from 'react-native';
 
-import { spacing, typography, useRoomieTheme } from '@/theme';
+import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 import { PrimaryButton, type ButtonProps } from './button';
 
@@ -10,18 +10,46 @@ export type EmptyStateProps = ViewProps & {
   action?: ButtonProps & { onPress: NonNullable<ButtonProps['onPress']> };
 };
 
+const webInsetEmpty =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow: 'inset 0 2px 6px rgba(139, 115, 85, 0.07)',
+      } as object)
+    : undefined;
+
 export function EmptyState({ title, description, action, style, ...props }: EmptyStateProps) {
   const { colors } = useRoomieTheme();
   return (
-    <View {...props} style={[styles.container, style]}>
-      <Text accessibilityRole="header" style={[typography.heading, styles.text, { color: colors.text }]}>{title}</Text>
-      <Text style={[typography.body, styles.text, { color: colors.textSecondary }]}>{description}</Text>
-      {action && <PrimaryButton {...action} />}
+    <View
+      {...props}
+      style={[
+        styles.container,
+        webInsetEmpty,
+        { backgroundColor: '#F4F0E8', borderColor: '#EAE4D8' },
+        style,
+      ]}>
+      <Text
+        accessibilityRole="header"
+        style={[typography.heading, styles.text, { color: colors.text }]}>
+        {title}
+      </Text>
+      <Text style={[typography.supporting, styles.text, { color: colors.textSecondary }]}>
+        {description}
+      </Text>
+      {action && <PrimaryButton {...action} size="sm" style={styles.action} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { paddingVertical: spacing.xxxl, gap: spacing.lg },
-  text: { textAlign: 'center' },
+  container: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xxl,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  text: { textAlign: 'center', maxWidth: 320 },
+  action: { marginTop: spacing.sm },
 });

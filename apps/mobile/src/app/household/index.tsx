@@ -1,4 +1,5 @@
 import { Redirect, router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -37,11 +38,20 @@ export default function HouseholdEntryScreen() {
         onBack={() => router.back()}
       />
 
-      <Card style={[styles.card, styles.ownerCard]}>
+      <Card variant="highlight" style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
-            Create a household
-          </Text>
+          <View style={styles.titleIdentity}>
+            <View style={[styles.iconSquircle, { backgroundColor: '#FDF2D6', borderColor: '#F6E5B8' }]}>
+              <SymbolView
+                name={{ ios: 'building.2.fill', android: 'apartment', web: 'apartment' }}
+                tintColor="#9A6B16"
+                size={20}
+              />
+            </View>
+            <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
+              Create a household
+            </Text>
+          </View>
           <StatusChip label="Homeowner" tone="warning" />
         </View>
         <Text style={[typography.body, { color: colors.textSecondary }]}>
@@ -54,11 +64,20 @@ export default function HouseholdEntryScreen() {
         />
       </Card>
 
-      <Card style={[styles.card, styles.renterCard]}>
+      <Card style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
-            Join with invite code
-          </Text>
+          <View style={styles.titleIdentity}>
+            <View style={[styles.iconSquircle, { backgroundColor: '#F3ECFD', borderColor: '#E3D5FA' }]}>
+              <SymbolView
+                name={{ ios: 'key.fill', android: 'vpn_key', web: 'vpn_key' }}
+                tintColor="#6D28D9"
+                size={20}
+              />
+            </View>
+            <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
+              Join with invite code
+            </Text>
+          </View>
           <StatusChip label="Student Renter" tone="info" />
         </View>
         <Text style={[typography.body, { color: colors.textSecondary }]}>
@@ -96,6 +115,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+  },
+  titleIdentity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  iconSquircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   flex: { flex: 1 },
   footer: { paddingTop: spacing.sm },

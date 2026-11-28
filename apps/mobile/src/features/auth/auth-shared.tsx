@@ -1,57 +1,248 @@
+import { Image } from 'expo-image';
 import { useState, type PropsWithChildren } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Card, RoomieMark, SecondaryButton, StatusChip, TextButton } from '@/components/ui';
-import { spacing, typography, useRoomieTheme } from '@/theme';
+import { Card, StatusChip, TextButton } from '@/components/ui';
+import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 
-export function AuthHeader({ title, subtitle, onBack, backLabel = 'Back' }: {
-  title: string; subtitle: string; onBack?: () => void; backLabel?: string;
+const ROOMIE_WORDMARK = require('../../../assets/images/roomie-wordmark-3d.png');
+const ROOMIE_HERO_SCENE = require('../../../assets/images/roomie-house-scene-3d.png');
+
+const webBackClay =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0 6px 14px rgba(139, 115, 85, 0.10), inset 0 2px 3px rgba(255, 255, 255, 0.95)',
+      } as object)
+    : undefined;
+
+export function AuthHeader({
+  title,
+  highlightWord,
+  subtitle,
+  onBack,
+  backLabel = 'Back',
+}: {
+  title: string;
+  highlightWord?: string;
+  subtitle: string;
+  onBack?: () => void;
+  backLabel?: string;
 }) {
   const { colors } = useRoomieTheme();
-  return <View style={authStyles.header}>
-    {onBack && <SecondaryButton label={backLabel} onPress={onBack} style={authStyles.back} />}
-    <View style={authStyles.heading}>
-      <RoomieMark size={104} />
-      <Text accessibilityRole="header" style={[typography.title, authStyles.center, { color: colors.text }]}>{title}</Text>
-      <Text style={[typography.body, authStyles.center, { color: colors.textSecondary }]}>{subtitle}</Text>
+
+  const renderTitle = () => {
+    if (!highlightWord) {
+      return (
+        <Text
+          accessibilityRole="header"
+          style={[typography.title, authStyles.title, authStyles.center, { color: colors.text }]}>
+          {title}
+        </Text>
+      );
+    }
+    const idx = title.toLowerCase().indexOf(highlightWord.toLowerCase());
+    if (idx === -1) {
+      return (
+        <Text
+          accessibilityRole="header"
+          style={[typography.title, authStyles.title, authStyles.center, { color: colors.text }]}>
+          {title}
+        </Text>
+      );
+    }
+    const before = title.slice(0, idx);
+    const match = title.slice(idx, idx + highlightWord.length);
+    const after = title.slice(idx + highlightWord.length);
+
+    return (
+      <View style={authStyles.headingRow}>
+        {Boolean(before) && (
+          <Text accessibilityRole="header" style={[typography.title, authStyles.title, { color: colors.text }]}>
+            {before}
+          </Text>
+        )}
+        <View style={authStyles.highlightWrap}>
+          <View style={authStyles.highlightBar} />
+          <Text style={[typography.title, authStyles.title, { color: colors.text }]}>{match}</Text>
+        </View>
+        {Boolean(after) && (
+          <Text style={[typography.title, authStyles.title, { color: colors.text }]}>{after}</Text>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <View style={authStyles.header}>
+      {onBack && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
+          onPress={onBack}
+          style={({ pressed }) => [
+            authStyles.backPill,
+            webBackClay,
+            {
+              backgroundColor: pressed ? colors.secondaryPressed : colors.card,
+              borderColor: '#EFEAE0',
+            },
+          ]}>
+          <Text style={[typography.supporting, authStyles.backText, { color: colors.text }]}>
+            ← {backLabel}
+          </Text>
+        </Pressable>
+      )}
+
+      <View style={authStyles.heading}>
+        <Image
+          source={ROOMIE_WORDMARK}
+          style={authStyles.wordmark}
+          contentFit="contain"
+          accessibilityLabel="ROOMIE"
+        />
+
+        <View style={authStyles.heroStage}>
+          <View style={authStyles.heroHalo} />
+          <Image
+            source={ROOMIE_HERO_SCENE}
+            style={authStyles.heroImage}
+            contentFit="contain"
+            accessibilityLabel="Roomie 3D clay house"
+          />
+        </View>
+
+        {renderTitle()}
+
+        <Text
+          style={[
+            typography.supporting,
+            authStyles.subtitle,
+            authStyles.center,
+            { color: colors.textSecondary },
+          ]}>
+          {subtitle}
+        </Text>
+      </View>
     </View>
-  </View>;
+  );
 }
 
 export function DemoTools({ children }: PropsWithChildren) {
   const [expanded, setExpanded] = useState(false);
-  return <View style={authStyles.group}>
-    <TextButton label={expanded ? 'Hide preview states' : 'Preview states'}
-      accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} />
-    {expanded && <View style={authStyles.group}>{children}</View>}
-  </View>;
+  return (
+    <View style={authStyles.group}>
+      <TextButton
+        label={expanded ? 'Hide preview states' : 'Preview states'}
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+      />
+      {expanded && <View style={authStyles.group}>{children}</View>}
+    </View>
+  );
 }
 
 export function DemoNotice() {
   const { colors } = useRoomieTheme();
-  return <View style={authStyles.notice}>
-    <StatusChip label="Demo only" tone="info" />
-    <Text style={[typography.supporting, authStyles.center, { color: colors.textSecondary }]}>
-      No email is sent. This preview does not create an account or sign you in.
-    </Text>
-  </View>;
+  return (
+    <View style={authStyles.notice}>
+      <StatusChip label="Demo only" tone="info" />
+      <Text style={[typography.supporting, authStyles.center, { color: colors.textSecondary }]}>
+        No email is sent. This preview does not create an account or sign you in.
+      </Text>
+    </View>
+  );
 }
 
 export function DemoRequestError({ message }: { message: string }) {
   const { colors } = useRoomieTheme();
   if (!message) return null;
-  return <Card style={{ backgroundColor: colors.errorSurface, borderColor: colors.error }}>
-    <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[typography.body, { color: colors.error }]}>{message}</Text>
-  </Card>;
+  return (
+    <Card style={{ backgroundColor: colors.errorSurface, borderColor: colors.error }}>
+      <Text
+        accessibilityRole="alert"
+        accessibilityLiveRegion="assertive"
+        style={[typography.body, { color: colors.error }]}>
+        {message}
+      </Text>
+    </Card>
+  );
 }
 
 export const authStyles = StyleSheet.create({
-  screen: { maxWidth: 440, gap: spacing.xxl },
+  screen: { maxWidth: 420, gap: spacing.lg, paddingBottom: spacing.xl },
   group: { gap: spacing.sm },
-  form: { gap: spacing.xl },
-  header: { gap: spacing.xl },
-  heading: { alignItems: 'center', gap: spacing.md },
+  form: { gap: spacing.lg },
+  header: { gap: spacing.sm },
+  backPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.xs + 3,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    shadowColor: '#8B7355',
+    shadowOpacity: 0.09,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  backText: {
+    fontWeight: '700',
+  },
+  wordmark: {
+    width: 170,
+    height: 44,
+    marginBottom: spacing.xs,
+  },
+  heading: { alignItems: 'center', gap: spacing.xs + 2 },
+  heroStage: {
+    width: 152,
+    height: 152,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+  },
+  heroHalo: {
+    position: 'absolute',
+    width: 132,
+    height: 132,
+    borderRadius: 66,
+    backgroundColor: '#F9EFDA',
+  },
+  heroImage: {
+    width: 148,
+    height: 148,
+  },
+  headingRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+  },
+  highlightWrap: {
+    position: 'relative',
+    justifyContent: 'flex-end',
+  },
+  highlightBar: {
+    position: 'absolute',
+    left: -3,
+    right: -3,
+    bottom: 3,
+    height: 9,
+    borderRadius: radii.pill,
+    backgroundColor: '#FBE08A',
+  },
+  title: {
+    fontSize: 27,
+    lineHeight: 35,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    maxWidth: 300,
+    lineHeight: 20,
+    marginTop: 2,
+  },
   center: { textAlign: 'center', maxWidth: '100%' },
-  back: { alignSelf: 'flex-start' },
   notice: { alignItems: 'center', gap: spacing.sm },
 });

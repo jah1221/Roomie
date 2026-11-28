@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -26,16 +27,33 @@ export default function DormFairnessScreen() {
   const { colors } = useRoomieTheme();
   const { household, generateWeeklyPlan, approveWeeklyPlan, sendPlanReminder, respondReassignment } =
     useRoomieWorkspace();
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
 
   if (!household) return null;
 
   const participating = household.members.filter(
     (m) => m.status === 'ACTIVE' && m.participatesInChores,
   );
+  const myMember = household.members.find((m) => m.id === household.myMemberId);
+  const iParticipate = Boolean(myMember?.participatesInChores);
   const maxPoints = Math.max(1, ...participating.map((m) => m.fourWeekCompletedPoints));
   const iHaveApproved = household.approvedMemberIds.includes(household.myMemberId);
   const memberName = (id: string) =>
     household.members.find((m) => m.id === id)?.name ?? 'Roommate';
+
+  const runAction = async (key: string, fn: () => Promise<void>, successMsg?: string) => {
+    setBusyAction(key);
+    setNotice('');
+    try {
+      await fn();
+      if (successMsg) setNotice(successMsg);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Action failed. Please try again.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   return (
     <AppScreen tabbed wide contentContainerStyle={styles.container}>
@@ -69,17 +87,32 @@ export default function DormFairnessScreen() {
         {household.planStatus === 'NONE' && (
           <PrimaryButton
             label="Generate Weekly Plan"
-            onPress={() => void generateWeeklyPlan()}
+            loading={busyAction === 'generate'}
+            loadingLabel="Generating..."
+            onPress={() => void runAction('generate', generateWeeklyPlan, 'Weekly plan generated!')}
           />
         )}
 
         {household.planStatus === 'PENDING_APPROVAL' && (
           <View style={styles.actions}>
-            {!iHaveApproved && (
-              <PrimaryButton label="Approve Weekly Plan" onPress={() => void approveWeeklyPlan()} />
+            {iParticipate && !iHaveApproved && (
+              <PrimaryButton
+                label="Approve Weekly Plan"
+                loading={busyAction === 'approve'}
+                loadingLabel="Approving..."
+                onPress={() => void runAction('approve', approveWeeklyPlan, 'Your approval was recorded!')}
+              />
             )}
-            <SecondaryButton label="Send Reminder" onPress={() => void sendPlanReminder()} />
+            <SecondaryButton
+              label="Send Reminder"
+              loading={busyAction === 'remind'}
+              loadingLabel="Sending..."
+              onPress={() => void runAction('remind', sendPlanReminder, 'Reminder sent to pending roommates.')}
+            />
           </View>
+        )}
+        {Boolean(notice) && (
+          <Text style={[typography.supporting, { color: colors.text }]}>{notice}</Text>
         )}
       </Card>
 
@@ -144,48 +177,68 @@ export default function DormFairnessScreen() {
             No pending requests right now.
           </Text>
         ) : (
-          household.reassignmentRequests.map((req) => (
-            <View key={req.id} style={[styles.reqRow, { borderColor: colors.border }]}>
-              <View style={styles.rowBetween}>
-                <Text style={[typography.label, styles.flex, { color: colors.text }]}>
-                  {req.choreTitle}
-                </Text>
-                <StatusChip
-                  label={req.status}
-                  tone={
-                    req.status === 'APPROVED'
-                      ? 'success'
-                      : req.status === 'REJECTED'
-                        ? 'error'
-                        : 'warning'
-                  }
-                />
-              </View>
-              <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-                {memberName(req.fromMemberId)} → {memberName(req.toMemberId)} • {req.reason}
-              </Text>
-              {req.status === 'PENDING' && req.toMemberId === household.myMemberId && (
-                <View style={styles.buttonPair}>
-                  <PrimaryButton
-                    label="Approve & Take"
-                    size="sm"
-                    style={styles.flex}
-                    onPress={() => respondReassignment(req.id, 'APPROVED')}
-                  />
-                  <SecondaryButton
-                    label="Decline"
-                    size="sm"
-                    onPress={() => respondReassignment(req.id, 'REJECTED')}
+          household.reassignmentRequests.map((req) => {
+            const isDeferral = req.type === 'DEFER_NEXT_WEEK';
+            const canRespond =
+              req.status === 'PENDING' &&
+              (isDeferral
+                ? req.fromMemberId !== household.myMemberId && iParticipate
+                : req.toMemberId === household.myMemberId);
+            return (
+              <View key={req.id} style={[styles.reqRow, { borderColor: colors.border }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={[typography.label, styles.flex, { color: colors.text }]}>
+                    {req.choreTitle}
+                  </Text>
+                  <StatusChip
+                    label={req.status}
+                    tone={
+                      req.status === 'APPROVED'
+                        ? 'success'
+                        : req.status === 'REJECTED'
+                          ? 'error'
+                          : 'warning'
+                    }
                   />
                 </View>
-              )}
-              {req.status === 'PENDING' && req.toMemberId !== household.myMemberId && (
-                <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                  Waiting for {req.toMemberId ? memberName(req.toMemberId) : 'roommate'} to respond.
+                <Text style={[typography.supporting, { color: colors.textSecondary }]}>
+                  {isDeferral
+                    ? `${memberName(req.fromMemberId)} → Move to ${req.proposedDueDate ?? 'later'} • ${req.reason}`
+                    : `${memberName(req.fromMemberId)} → ${memberName(req.toMemberId)} • ${req.reason}`}
                 </Text>
-              )}
-            </View>
-          ))
+                {canRespond && (
+                  <View style={styles.buttonPair}>
+                    <PrimaryButton
+                      label={isDeferral ? 'Approve Move' : 'Approve & Take'}
+                      size="sm"
+                      style={styles.flex}
+                      loading={busyAction === `approve-${req.id}`}
+                      onPress={() =>
+                        void runAction(`approve-${req.id}`, () =>
+                          respondReassignment(req.id, 'APPROVED'),
+                        )
+                      }
+                    />
+                    <SecondaryButton
+                      label="Decline"
+                      size="sm"
+                      loading={busyAction === `reject-${req.id}`}
+                      onPress={() =>
+                        void runAction(`reject-${req.id}`, () =>
+                          respondReassignment(req.id, 'REJECTED'),
+                        )
+                      }
+                    />
+                  </View>
+                )}
+                {req.status === 'PENDING' && !canRespond && (
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                    Waiting for {isDeferral ? 'a roommate' : req.toMemberId ? memberName(req.toMemberId) : 'roommate'} to respond.
+                  </Text>
+                )}
+              </View>
+            );
+          })
         )}
       </Card>
     </AppScreen>

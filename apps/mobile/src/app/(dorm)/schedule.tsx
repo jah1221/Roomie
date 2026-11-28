@@ -56,6 +56,7 @@ export default function DormScheduleScreen() {
   } = useRoomieWorkspace();
 
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualDay, setManualDay] = useState('Mon');
@@ -64,8 +65,10 @@ export default function DormScheduleScreen() {
   const [manualLabel, setManualLabel] = useState('');
 
   const [exReason, setExReason] = useState<MobileExceptionReason>('EXAM_WEEK');
-  const [exStart, setExStart] = useState('2026-12-07');
-  const [exEnd, setExEnd] = useState('2026-12-11');
+  const [exStart, setExStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [exEnd, setExEnd] = useState(() =>
+    new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  );
   const [exNote, setExNote] = useState('');
 
   if (!household) return null;
@@ -209,8 +212,22 @@ export default function DormScheduleScreen() {
           <View style={compact ? styles.stackedButtons : styles.timeRow}>
             <PrimaryButton
               label="Confirm & Save"
+              loading={saving}
               style={compact ? styles.fullWidth : styles.half}
-              onPress={() => void confirmAiPreview()}
+              onPress={() => {
+                void (async () => {
+                  setSaving(true);
+                  setNotice('');
+                  try {
+                    await confirmAiPreview();
+                    setNotice('Schedule saved!');
+                  } catch (err) {
+                    setNotice(err instanceof Error ? err.message : 'Could not save schedule.');
+                  } finally {
+                    setSaving(false);
+                  }
+                })();
+              }}
             />
             <SecondaryButton
               label="Discard"
@@ -306,15 +323,26 @@ export default function DormScheduleScreen() {
             </View>
             <PrimaryButton
               label="Save Block"
+              loading={saving}
               onPress={() => {
-                void addManualScheduleBlock({
-                  dayLabel: manualDay,
-                  startTime: manualStart,
-                  endTime: manualEnd,
-                  privateLabel: manualLabel.trim() || 'Busy',
-                });
-                setManualLabel('');
-                setShowManualForm(false);
+                void (async () => {
+                  setSaving(true);
+                  setNotice('');
+                  try {
+                    await addManualScheduleBlock({
+                      dayLabel: manualDay,
+                      startTime: manualStart,
+                      endTime: manualEnd,
+                      privateLabel: manualLabel.trim() || 'Busy',
+                    });
+                    setManualLabel('');
+                    setShowManualForm(false);
+                  } catch (err) {
+                    setNotice(err instanceof Error ? err.message : 'Could not save schedule block.');
+                  } finally {
+                    setSaving(false);
+                  }
+                })();
               }}
             />
           </View>
@@ -349,14 +377,26 @@ export default function DormScheduleScreen() {
         />
         <PrimaryButton
           label="Save Busy / Away Dates"
+          loading={saving}
           onPress={() => {
-            void addBusyException({
-              startDate: exStart,
-              endDate: exEnd,
-              reason: exReason,
-              privateNote: exNote.trim(),
-            });
-            setExNote('');
+            void (async () => {
+              setSaving(true);
+              setNotice('');
+              try {
+                await addBusyException({
+                  startDate: exStart,
+                  endDate: exEnd,
+                  reason: exReason,
+                  privateNote: exNote.trim(),
+                });
+                setExNote('');
+                setNotice('Busy / away dates saved!');
+              } catch (err) {
+                setNotice(err instanceof Error ? err.message : 'Could not save busy dates.');
+              } finally {
+                setSaving(false);
+              }
+            })();
           }}
         />
 

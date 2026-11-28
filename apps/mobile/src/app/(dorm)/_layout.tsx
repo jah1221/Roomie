@@ -1,8 +1,9 @@
 import { Redirect, Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { StyleSheet, View, type ColorValue } from 'react-native';
+import { ActivityIndicator, StyleSheet, View, type ColorValue } from 'react-native';
 
+import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import { palette, radii, spacing, useRoomieTheme } from '@/theme';
 
@@ -26,10 +27,23 @@ function TabIcon({
 
 export default function DormTabsLayout() {
   const { colors } = useRoomieTheme();
-  const { household } = useRoomieWorkspace();
+  const { isAuthenticated, state: authState } = useAuth();
+  const { household, hydrated } = useRoomieWorkspace();
 
+  if (authState.hydrating || (isAuthenticated && !hydrated)) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page }}>
+        <ActivityIndicator size="large" color={colors.text} />
+      </View>
+    );
+  }
+
+  if (!isAuthenticated) return <Redirect href="/auth/sign-in" />;
   if (!household) return <Redirect href="/household" />;
   if (household.membershipStatus === 'PENDING') return <Redirect href="/household/pending" />;
+  if (household.myRole === 'ADMIN' && !household.adminParticipatesInChores) {
+    return <Redirect href="/(owner)/units" />;
+  }
 
   return (
     <Tabs

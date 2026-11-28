@@ -81,6 +81,7 @@ export default function OwnerUnitsScreen() {
     useRoomieWorkspace();
   const [openingUnitId, setOpeningUnitId] = useState<string | null>(null);
   const [copiedUnitId, setCopiedUnitId] = useState<string | null>(null);
+  const [openError, setOpenError] = useState('');
   const [filter, setFilter] = useState<UnitFilter>('ALL');
 
   const weekDays = useMemo(() => buildCurrentWeekDays(), []);
@@ -95,6 +96,7 @@ export default function OwnerUnitsScreen() {
 
   const handleOpenUnit = async (unitId: string, adminLivesInside: boolean) => {
     setOpeningUnitId(unitId);
+    setOpenError('');
     try {
       await selectHousehold(unitId);
       if (adminLivesInside) {
@@ -103,10 +105,11 @@ export default function OwnerUnitsScreen() {
         router.push('/unit-monitor');
       }
     } catch (err) {
-      Alert.alert(
-        'Could not open unit',
-        err instanceof Error ? err.message : 'Please check your connection and try again.',
-      );
+      const msg = err instanceof Error ? err.message : 'Please check your connection and try again.';
+      setOpenError(msg);
+      if (Platform.OS !== 'web') {
+        Alert.alert('Could not open unit', msg);
+      }
     } finally {
       setOpeningUnitId(null);
     }
@@ -179,6 +182,10 @@ export default function OwnerUnitsScreen() {
           <NotificationBellButton />
         </View>
       </View>
+
+      {Boolean(openError) && (
+        <Text style={[typography.supporting, { color: colors.error }]}>{openError}</Text>
+      )}
 
       {/* Hero Weekly Strip Card */}
       <Card variant="highlight" style={styles.heroCard}>

@@ -36,6 +36,7 @@ export default function DormChoresScreen() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [customRecurrence, setCustomRecurrence] = useState<MobileRecurrence>('WEEKLY');
+  const [saving, setSaving] = useState(false);
 
   if (!household) return null;
 
@@ -46,17 +47,22 @@ export default function DormChoresScreen() {
     (p) => !household.chores.some((c) => c.title === p.title),
   );
 
-  const handleAddCustom = () => {
-    if (customTitle.trim().length < 2) return;
-    addChore({
-      title: customTitle.trim(),
-      description: 'Shared dorm cleaning task',
-      effort: customRecurrence === 'DAILY' ? 'LIGHT' : 'MEDIUM',
-      points: customRecurrence === 'DAILY' ? 1 : 2,
-      recurrence: customRecurrence,
-    });
-    setCustomTitle('');
-    setShowAddForm(false);
+  const handleAddCustom = async () => {
+    if (customTitle.trim().length < 2 || saving) return;
+    setSaving(true);
+    try {
+      await addChore({
+        title: customTitle.trim(),
+        description: 'Shared dorm cleaning task',
+        effort: customRecurrence === 'DAILY' ? 'LIGHT' : 'MEDIUM',
+        points: customRecurrence === 'DAILY' ? 1 : 2,
+        recurrence: customRecurrence,
+      });
+      setCustomTitle('');
+      setShowAddForm(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

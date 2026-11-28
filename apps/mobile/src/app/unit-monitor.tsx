@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -63,6 +63,7 @@ export default function UnitMonitorScreen() {
 
   const [planBusy, setPlanBusy] = useState(false);
   const [remindBusy, setRemindBusy] = useState(false);
+  const [choreBusy, setChoreBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [notice, setNotice] = useState('');
@@ -89,6 +90,10 @@ export default function UnitMonitorScreen() {
         )}
       </View>
     );
+  }
+
+  if (household.myRole !== 'ADMIN') {
+    return <Redirect href="/(dorm)/home" />;
   }
 
   const tenants = household.members.filter((m) => m.participatesInChores);
@@ -182,16 +187,24 @@ export default function UnitMonitorScreen() {
   };
 
   const handleAddChore = async () => {
-    if (customTitle.trim().length < 2) return;
-    await addChore({
-      title: customTitle.trim(),
-      description: 'Shared dorm cleaning task',
-      effort: customRecurrence === 'DAILY' ? 'LIGHT' : 'MEDIUM',
-      points: customRecurrence === 'DAILY' ? 1 : 2,
-      recurrence: customRecurrence,
-    });
-    setCustomTitle('');
-    setShowAddChore(false);
+    if (customTitle.trim().length < 2 || choreBusy) return;
+    setChoreBusy(true);
+    setNotice('');
+    try {
+      await addChore({
+        title: customTitle.trim(),
+        description: 'Shared dorm cleaning task',
+        effort: customRecurrence === 'DAILY' ? 'LIGHT' : 'MEDIUM',
+        points: customRecurrence === 'DAILY' ? 1 : 2,
+        recurrence: customRecurrence,
+      });
+      setCustomTitle('');
+      setShowAddChore(false);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not add chore.');
+    } finally {
+      setChoreBusy(false);
+    }
   };
 
   return (
@@ -375,7 +388,9 @@ export default function UnitMonitorScreen() {
                 <Text style={[typography.label, { color: colors.text }]}>{member.name}</Text>
                 <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
                   {member.role === 'ADMIN'
-                    ? 'Homeowner (Monitor Only)'
+                    ? member.participatesInChores
+                      ? 'Homeowner (Shares Chores)'
+                      : 'Homeowner (Monitor Only)'
                     : `Tenant • ${member.fourWeekCompletedPoints} pts`}
                 </Text>
               </View>
@@ -435,6 +450,7 @@ export default function UnitMonitorScreen() {
         ) : (
           household.assignments.map((assignment) => {
             const isCompleted = assignment.status === 'COMPLETED';
+            const isUnresolved = assignment.status === 'UNRESOLVED';
             return (
               <View
                 key={assignment.id}
@@ -447,15 +463,19 @@ export default function UnitMonitorScreen() {
                     label={
                       isCompleted
                         ? 'Done'
-                        : assignment.status === 'ASSIGNED'
-                          ? 'Assigned'
-                          : 'Pending'
+                        : isUnresolved
+                          ? 'Unresolved'
+                          : assignment.status === 'ASSIGNED'
+                            ? 'Assigned'
+                            : 'Pending'
                     }
-                    tone={isCompleted ? 'success' : 'info'}
+                    tone={isCompleted ? 'success' : isUnresolved ? 'warning' : 'info'}
                   />
                 </View>
                 <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-                  Assigned to {memberName(assignment.assignedMemberId)} • Due {assignment.dueLabel}
+                  {isUnresolved || !assignment.assignedMemberId
+                    ? `Unassigned • Due ${assignment.dueLabel}`
+                    : `Assigned to ${memberName(assignment.assignedMemberId)} • Due ${assignment.dueLabel}`}
                 </Text>
                 {assignment.proofPhotoUri && (
                   <Pressable

@@ -30,6 +30,8 @@ export default function DormMembersScreen() {
 
   const [copied, setCopied] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   if (!household) return null;
 
@@ -46,8 +48,11 @@ export default function DormMembersScreen() {
   const confirmRemoveMember = (memberId: string, name: string) => {
     const runRemoval = async () => {
       setRemovingId(memberId);
+      setActionError('');
       try {
         await removeMember(memberId);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not remove tenant.');
       } finally {
         setRemovingId(null);
       }
@@ -66,21 +71,36 @@ export default function DormMembersScreen() {
   };
 
   const confirmLeave = () => {
-    Alert.alert(
-      'Leave Household?',
-      'Your roommates and the homeowner will be notified immediately. No admin approval is required, and your completed chore history is preserved.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Leave Now',
-          style: 'destructive',
-          onPress: () => {
-            leaveHousehold();
-            router.replace('/household');
-          },
-        },
-      ],
-    );
+    const runLeave = async () => {
+      setLeaving(true);
+      setActionError('');
+      try {
+        await leaveHousehold();
+        router.replace('/household');
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not leave household.');
+      } finally {
+        setLeaving(false);
+      }
+    };
+
+    const msg =
+      'Your roommates and the homeowner will be notified immediately. No admin approval is required, and your completed chore history is preserved.';
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`Leave Household?\n\n${msg}`)) {
+        void runLeave();
+      }
+      return;
+    }
+
+    Alert.alert('Leave Household?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Leave Now',
+        style: 'destructive',
+        onPress: () => void runLeave(),
+      },
+    ]);
   };
 
   return (
@@ -194,7 +214,14 @@ export default function DormMembersScreen() {
           Leaving notifies your roommates and the homeowner automatically — no admin approval is
           required.
         </Text>
-        <SecondaryButton label="Leave Household" onPress={confirmLeave} />
+        <SecondaryButton
+          label={leaving ? 'Leaving...' : 'Leave Household'}
+          disabled={leaving}
+          onPress={confirmLeave}
+        />
+        {Boolean(actionError) && (
+          <Text style={[typography.supporting, { color: colors.error }]}>{actionError}</Text>
+        )}
         <TextButton
           label="Sign Out"
           onPress={() => {

@@ -51,7 +51,7 @@ test('AI schedule extraction returns editable preview, student edits & confirms,
     const admin = await srv.signIn('owner-sched@dorm.edu');
     const student = await srv.signIn('student-sched@dorm.edu');
 
-    // Create household & admit student
+    // Create household & student joins immediately with invite code
     const created = await (
       await fetch(`${srv.baseUrl}/households`, {
         method: 'POST',
@@ -64,21 +64,14 @@ test('AI schedule extraction returns editable preview, student edits & confirms,
     ).json();
     const householdId = created.household.id;
 
-    const joined = await (
-      await fetch(`${srv.baseUrl}/households/join`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${student.accessToken}`,
-        },
-        body: JSON.stringify({ inviteCode: created.invite.code }),
-      })
-    ).json();
-
-    await fetch(
-      `${srv.baseUrl}/households/${householdId}/requests/${joined.membership.id}/approve`,
-      { method: 'POST', headers: { Authorization: `Bearer ${admin.accessToken}` } },
-    );
+    await fetch(`${srv.baseUrl}/households/join`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${student.accessToken}`,
+      },
+      body: JSON.stringify({ inviteCode: created.invite.code }),
+    });
 
     // 1. Student uploads schedule photo -> AI returns preview
     const extractRes = await fetch(`${srv.baseUrl}/households/${householdId}/schedules/ai-extract`, {

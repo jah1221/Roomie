@@ -178,10 +178,21 @@ export function generateWeeklyPlan(input: GenerateWeeklyPlanInput): GenerateWeek
           memberId: a.member.memberId,
           description: `Ask ${a.member.displayName} (available on ${dueDate}) to take this chore with their approval.`,
         }));
-      alts.push({
-        type: 'DEFER_NEXT_WEEK',
-        description: `Defer "${chore.title}" to next week or adjust the completion window.`,
-      });
+      if (chore.effortPoints === 3) {
+        alts.push({
+          type: 'DEFER_TOMORROW',
+          description: `Heavy chore: everyone busy on ${dueDate} — can be moved to tomorrow (${addDaysIso(dueDate, 1).isoDate}).`,
+        });
+        alts.push({
+          type: 'DEFER_NEXT_WEEK',
+          description: `Heavy chore: flag and move "${chore.title}" to next week.`,
+        });
+      } else {
+        alts.push({
+          type: 'ADJUST_WINDOW',
+          description: `Ask a roommate to volunteer or adjust the completion window for "${chore.title}".`,
+        });
+      }
       return alts;
     };
 
@@ -335,13 +346,25 @@ export function generateWeeklyPlan(input: GenerateWeeklyPlanInput): GenerateWeek
         conflictCode: anyUnknown ? 'UNKNOWN_AVAILABILITY' : 'NO_AVAILABLE_MEMBER',
         conflictReason: anyUnknown
           ? `No member with submitted availability fits "${chore.title}" on ${dueDate}.`
-          : `No participating member has a ${chore.estimatedMinutes}-minute slot inside the completion window on ${dueDate}.`,
-        suggestedAlternatives: [
-          {
-            type: 'DEFER_NEXT_WEEK',
-            description: `Defer "${chore.title}" to next week or widen the completion window.`,
-          },
-        ],
+          : `Everyone is busy on ${dueDate} for "${chore.title}".`,
+        suggestedAlternatives:
+          chore.effortPoints === 3
+            ? [
+                {
+                  type: 'DEFER_TOMORROW',
+                  description: `Move heavy chore "${chore.title}" to tomorrow (${addDaysIso(dueDate, 1).isoDate}).`,
+                },
+                {
+                  type: 'DEFER_NEXT_WEEK',
+                  description: `Send heavy chore "${chore.title}" to next week.`,
+                },
+              ]
+            : [
+                {
+                  type: 'ADJUST_WINDOW',
+                  description: `Everyone is busy on ${dueDate} — ask for a volunteer or adjust the time window.`,
+                },
+              ],
       });
       continue;
     }

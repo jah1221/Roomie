@@ -114,6 +114,7 @@ export interface PlanRepository {
     expiresAt: Date;
   }): Promise<ChangeRequestRecord>;
   findChangeRequestById(requestId: string): Promise<ChangeRequestRecord | null>;
+  listHouseholdChangeRequests(householdId: string): Promise<ChangeRequestRecord[]>;
   updateChangeRequestStatus(
     requestId: string,
     status: ChangeRequestRecord['status'],
@@ -299,6 +300,14 @@ export class PrismaPlanRepository implements PlanRepository {
 
   findChangeRequestById(requestId: string): Promise<ChangeRequestRecord | null> {
     return this.prisma.changeRequest.findUnique({ where: { id: requestId } });
+  }
+
+  listHouseholdChangeRequests(householdId: string): Promise<ChangeRequestRecord[]> {
+    return this.prisma.changeRequest.findMany({
+      where: { assignment: { weeklyPlan: { householdId } } },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
   }
 
   updateChangeRequestStatus(
@@ -537,6 +546,23 @@ export class InMemoryPlanRepository implements PlanRepository {
 
   async findChangeRequestById(requestId: string): Promise<ChangeRequestRecord | null> {
     return this.changeRequests.get(requestId) ?? null;
+  }
+
+  async listHouseholdChangeRequests(householdId: string): Promise<ChangeRequestRecord[]> {
+    const planIds = new Set(
+      Array.from(this.plans.values())
+        .filter((p) => p.householdId === householdId)
+        .map((p) => p.id),
+    );
+    const assignmentIds = new Set(
+      Array.from(this.assignments.values())
+        .filter((a) => planIds.has(a.weeklyPlanId))
+        .map((a) => a.id),
+    );
+    return Array.from(this.changeRequests.values())
+      .filter((r) => assignmentIds.has(r.assignmentId))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, 30);
   }
 
   async updateChangeRequestStatus(

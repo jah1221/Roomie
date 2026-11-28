@@ -99,7 +99,7 @@ export type ConflictCode =
   | 'INSUFFICIENT_PARTICIPATING_MEMBERS';
 
 export interface SuggestedAlternative {
-  type: 'ASSIGN_OTHER_MEMBER' | 'DEFER_NEXT_WEEK' | 'ADJUST_WINDOW';
+  type: 'ASSIGN_OTHER_MEMBER' | 'DEFER_TOMORROW' | 'DEFER_NEXT_WEEK' | 'ADJUST_WINDOW';
   memberId?: string;
   description: string;
 }

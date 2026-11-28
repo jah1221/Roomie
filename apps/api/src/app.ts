@@ -52,7 +52,11 @@ export interface CreateAppOptions {
 
 export function createApp(options: CreateAppOptions): Express {
   const app = express();
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(cors());
   app.use(express.json({ limit: '12mb' }));
 

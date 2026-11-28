@@ -47,11 +47,13 @@ export class GeminiScheduleExtractor implements ScheduleExtractor {
       'Extract all recurring weekly class or busy time blocks from this student schedule image.',
       'Return strictly JSON matching:',
       '{ "blocks": [{ "dayOfWeek": 0..6 (0=Sunday..6=Saturday), "startMinute": 0..1439, "endMinute": 1..1440, "privateLabel": string | null, "confidence": 0..1 }], "warnings": string[] }',
-      'If any time or day is ambiguous, include a short note in warnings and lower confidence.',
+      'For privateLabel, ALWAYS include BOTH the course/class code AND the full subject name when visible (e.g., "CS 101 - Data Structures & Algorithms", "MATH 102 - Calculus II"). Never return only the code if the subject title is also shown.',
+      'Convert all 12-hour AM/PM times accurately into minutes from midnight (e.g., 9:00 AM = 540, 1:30 PM = 810).',
+      'If any time, day, or subject name is ambiguous, include a short note in warnings and lower confidence.',
     ].join('\n');
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(this.apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(this.apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

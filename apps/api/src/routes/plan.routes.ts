@@ -97,6 +97,18 @@ export function createHouseholdPlanRouter(
     }
   });
 
+  router.get('/change-requests', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const result = await planService.listHouseholdChangeRequests(
+        req.auth!.userId,
+        String(req.params.id),
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }
 
@@ -118,6 +130,22 @@ export function createAssignmentRouter(
       next(err);
     }
   });
+
+  router.get(
+    '/:id/reassign-candidates',
+    requireAuth,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const result = await planService.getReassignCandidates(
+          req.auth!.userId,
+          String(req.params.id),
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.post('/:id/change-requests', requireAuth, async (req: AuthenticatedRequest, res, next) => {
     try {

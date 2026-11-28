@@ -18,6 +18,7 @@ export interface HouseholdMemberRecord {
   id: string;
   householdId: string;
   userId: string;
+  displayName?: string | null;
   role: 'ADMIN' | 'RENTER';
   participatesInChores: boolean;
   status: 'PENDING' | 'ACTIVE' | 'LEFT' | 'REJECTED';
@@ -152,6 +153,12 @@ export interface HouseholdRepository {
     userId: string;
   }): Promise<HouseholdMemberRecord>;
 
+  createActiveMembershipAtomically(
+    householdId: string,
+    userId: string,
+    maxActiveMembers: number,
+  ): Promise<HouseholdMemberRecord>;
+
   approvePendingMemberAtomically(
     householdId: string,
     memberId: string,
@@ -230,6 +237,7 @@ function mapPrismaMember(row: {
   id: string;
   householdId: string;
   userId: string;
+  user?: { displayName: string | null; email: string } | null;
   role: 'ADMIN' | 'RENTER';
   participatesInChores: boolean;
   status: 'PENDING' | 'ACTIVE' | 'LEFT' | 'REJECTED';
@@ -242,6 +250,7 @@ function mapPrismaMember(row: {
     id: row.id,
     householdId: row.householdId,
     userId: row.userId,
+    displayName: row.user?.displayName ?? row.user?.email ?? null,
     role: row.role,
     participatesInChores: row.participatesInChores,
     status: row.status,
@@ -297,6 +306,7 @@ export class PrismaHouseholdRepository implements HouseholdRepository {
   ): Promise<HouseholdMemberRecord[]> {
     const rows = await this.prisma.householdMember.findMany({
       where: { householdId, ...(status ? { status } : {}) },
+      include: { user: { select: { displayName: true, email: true } } },
       orderBy: [{ approvedAt: 'asc' }, { createdAt: 'asc' }],
     });
     return rows.map(mapPrismaMember);
@@ -449,6 +459,36 @@ export class PrismaHouseholdRepository implements HouseholdRepository {
       },
     });
     return mapPrismaMember(row);
+  }
+
+  async createActiveMembershipAtomically(
+    householdId: string,
+    userId: string,
+    maxActiveMembers: number,
+  ): Promise<HouseholdMemberRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const activeCount = await tx.householdMember.count({
+        where: { householdId, status: 'ACTIVE' },
+      });
+      if (activeCount >= maxActiveMembers) {
+        throw new AppError(
+          409,
+          'HOUSEHOLD_FULL',
+          `Household has reached its maximum capacity of ${maxActiveMembers} active members.`,
+        );
+      }
+      const row = await tx.householdMember.create({
+        data: {
+          householdId,
+          userId,
+          role: 'RENTER',
+          participatesInChores: true,
+          status: 'ACTIVE',
+          approvedAt: new Date(),
+        },
+      });
+      return mapPrismaMember(row);
+    });
   }
 
   async approvePendingMemberAtomically(
@@ -860,6 +900,38 @@ export class InMemoryHouseholdRepository implements HouseholdRepository {
       approvedAt: null,
       leftAt: null,
       createdAt: new Date(),
+    };
+    this.members.set(member.id, member);
+    return member;
+  }
+
+  async createActiveMembershipAtomically(
+    householdId: string,
+    userId: string,
+    maxActiveMembers: number = HOUSEHOLD_LIMITS.MAX_ACTIVE_MEMBERS,
+  ): Promise<HouseholdMemberRecord> {
+    const activeCount = Array.from(this.members.values()).filter(
+      (m) => m.householdId === householdId && m.status === 'ACTIVE',
+    ).length;
+    if (activeCount >= maxActiveMembers) {
+      throw new AppError(
+        409,
+        'HOUSEHOLD_FULL',
+        `Household has reached its maximum capacity of ${maxActiveMembers} active members.`,
+      );
+    }
+    const now = new Date();
+    const member: HouseholdMemberRecord = {
+      id: crypto.randomUUID(),
+      householdId,
+      userId,
+      role: 'RENTER',
+      participatesInChores: true,
+      status: 'ACTIVE',
+      shareWeight: 1,
+      approvedAt: now,
+      leftAt: null,
+      createdAt: now,
     };
     this.members.set(member.id, member);
     return member;

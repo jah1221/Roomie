@@ -186,10 +186,11 @@ export class HouseholdService {
       throw new AppError(404, 'HOUSEHOLD_UNAVAILABLE', 'This household is no longer active.');
     }
 
-    const membership = await this.repo.createPendingMembership({
-      householdId: household.id,
+    const membership = await this.repo.createActiveMembershipAtomically(
+      household.id,
       userId,
-    });
+      HOUSEHOLD_LIMITS.MAX_ACTIVE_MEMBERS,
+    );
 
     const admins = (await this.repo.listMembers(household.id, 'ACTIVE')).filter(
       (m) => m.role === 'ADMIN',
@@ -198,10 +199,10 @@ export class HouseholdService {
       admins.map((admin) => ({
         userId: admin.userId,
         householdId: household.id,
-        type: 'JOIN_REQUEST',
-        title: 'New roommate join request',
-        body: `Someone requested to join ${household.name}. Review and approve in Household settings.`,
-        deepLink: '/(tabs)/household',
+        type: 'JOIN_APPROVED',
+        title: 'New tenant joined your dorm',
+        body: `A new tenant joined ${household.name} using your invite code.`,
+        deepLink: '/(owner)/units',
       })),
     );
 

@@ -2,7 +2,9 @@ import { z } from 'zod';
 import {
   addDaysIso,
   calculateRollingFairness,
+  findFittingSlot,
   generateWeeklyPlan,
+  resolveMemberFreeIntervalsForDate,
   type EngineChore,
   type EngineMember,
 } from '@roomie/fairness-engine';
@@ -379,6 +381,85 @@ export class PlanService {
     return { remindedUserIds: pendingMembers.map((m) => m.userId) };
   }
 
+  async getReassignCandidates(userId: string, assignmentId: string) {
+    const assignment = await this.planRepo.findAssignmentById(assignmentId);
+    if (!assignment) {
+      throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Chore assignment not found.');
+    }
+    const plan = await this.planRepo.findPlanById(assignment.weeklyPlanId);
+    if (!plan) {
+      throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
+    }
+    const requester = await this.requireActiveMember(userId, plan.householdId);
+    const [members, chore, allBlocks, allExceptions] = await Promise.all([
+      this.householdRepo.listMembers(plan.householdId, 'ACTIVE'),
+      this.householdRepo.findChoreById(assignment.choreId),
+      this.scheduleRepo.listHouseholdBlocks(plan.householdId),
+      this.scheduleRepo.listHouseholdExceptions(plan.householdId),
+    ]);
+
+    const { dayOfWeek } = addDaysIso(assignment.dueDate, 0);
+    const windowStart = chore?.dueWindowStart ?? 480;
+    const windowEnd = chore?.dueWindowEnd ?? 1320;
+    const duration = chore?.estimatedMinutes ?? 30;
+
+    const otherTenants = members.filter(
+      (m) => m.participatesInChores && m.id !== requester.id && m.id !== assignment.assignedMemberId,
+    );
+
+    const candidates = otherTenants.map((m) => {
+      const mBlocks = allBlocks.filter((b) => b.userId === m.userId);
+      const mExceptions = allExceptions.filter((e) => e.userId === m.userId);
+      const engineMember: EngineMember = {
+        memberId: m.id,
+        displayName: m.displayName ?? m.userId,
+        participatesInChores: true,
+        targetWeekActiveDays: 7,
+        targetWeekShareWeight: m.shareWeight,
+        hasSubmittedAvailability: mBlocks.length > 0 || mExceptions.length > 0,
+        availabilityBlocks: mBlocks.map((b) => ({
+          dayOfWeek: b.dayOfWeek,
+          startMinute: b.startMinute,
+          endMinute: b.endMinute,
+          blockType: b.blockType,
+        })),
+        exceptions: mExceptions.map((e) => ({
+          startDate: e.startDate,
+          endDate: e.endDate,
+          reasonType: e.reasonType,
+          availabilityOverride: e.availabilityOverride,
+          customFreeWindows: e.customFreeWindows ?? undefined,
+        })),
+        previousWeeks: [],
+      };
+      const free = resolveMemberFreeIntervalsForDate(engineMember, assignment.dueDate, dayOfWeek);
+      const slot = free ? findFittingSlot(free, windowStart, windowEnd, duration) : null;
+      return {
+        memberId: m.id,
+        displayName: m.displayName ?? 'Tenant',
+        available: Boolean(slot),
+        hasSubmittedAvailability: engineMember.hasSubmittedAvailability,
+      };
+    });
+
+    candidates.sort((a, b) => Number(b.available) - Number(a.available));
+    const recommendedMemberId = candidates.find((c) => c.available)?.memberId ?? null;
+    const allBusy = recommendedMemberId === null;
+    const isHeavyChore = assignment.effortPointsSnapshot >= 3;
+
+    return {
+      assignmentId: assignment.id,
+      dueDate: assignment.dueDate,
+      isHeavyChore,
+      allBusy,
+      canDeferWhenAllBusy: allBusy && isHeavyChore,
+      tomorrowDate: addDaysIso(assignment.dueDate, 1).isoDate,
+      nextWeekDate: addDaysIso(assignment.dueDate, 7).isoDate,
+      recommendedMemberId,
+      candidates,
+    };
+  }
+
   async createChangeRequest(userId: string, assignmentId: string, rawInput: unknown) {
     const input = CreateChangeRequestSchema.parse(rawInput);
     const assignment = await this.planRepo.findAssignmentById(assignmentId);
@@ -391,14 +472,21 @@ export class PlanService {
     }
 
     const requester = await this.requireActiveMember(userId, plan.householdId);
+    if (!requester.participatesInChores) {
+      throw new AppError(
+        403,
+        'TENANTS_ONLY_REASSIGNMENT',
+        'Only participating tenants can request or manage chore reassignments.',
+      );
+    }
     if (assignment.status === 'COMPLETED') {
       throw new AppError(409, 'ALREADY_COMPLETED', 'Completed chores cannot be reassigned.');
     }
-    if (assignment.assignedMemberId !== requester.id && requester.role !== 'ADMIN') {
+    if (assignment.assignedMemberId !== requester.id) {
       throw new AppError(
         403,
         'NOT_ASSIGNED_MEMBER',
-        'Only the assigned member or homeowner can request a reassignment or deferral.',
+        'Only the assigned tenant can request a reassignment or deferral.',
       );
     }
 
@@ -448,6 +536,27 @@ export class PlanService {
     return { changeRequest };
   }
 
+  async listHouseholdChangeRequests(userId: string, householdId: string) {
+    await this.requireActiveMember(userId, householdId);
+    const [requests, chores] = await Promise.all([
+      this.planRepo.listHouseholdChangeRequests(householdId),
+      this.householdRepo.listChores(householdId),
+    ]);
+    const choreById = new Map(chores.map((c) => [c.id, c]));
+    const enriched = await Promise.all(
+      requests.map(async (req) => {
+        const assignment = await this.planRepo.findAssignmentById(req.assignmentId);
+        const chore = assignment ? choreById.get(assignment.choreId) : null;
+        return {
+          ...req,
+          choreTitle: chore?.title ?? 'Shared Cleaning',
+          dueDate: assignment?.dueDate ?? null,
+        };
+      }),
+    );
+    return { changeRequests: enriched };
+  }
+
   async respondToChangeRequest(userId: string, requestId: string, rawInput: unknown) {
     const { decision } = RespondChangeRequestSchema.parse(rawInput);
     const req = await this.planRepo.findChangeRequestById(requestId);
@@ -468,6 +577,13 @@ export class PlanService {
     }
 
     const responder = await this.requireActiveMember(userId, plan.householdId);
+    if (!responder.participatesInChores) {
+      throw new AppError(
+        403,
+        'TENANTS_ONLY_REASSIGNMENT',
+        'Only participating tenants can approve or decline chore reassignments.',
+      );
+    }
 
     if (new Date() > req.expiresAt) {
       await this.planRepo.updateChangeRequestStatus(req.id, 'EXPIRED');

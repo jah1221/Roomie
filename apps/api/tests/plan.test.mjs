@@ -70,7 +70,7 @@ test('end-to-end dorm workflow: generate plan -> reminders -> unanimous approval
     ).json();
     const householdId = created.household.id;
 
-    // 2. Admit Renter 1 & Renter 2
+    // 2. Renter 1 & Renter 2 join immediately via invite code
     const j1 = await (
       await fetch(`${srv.baseUrl}/households/join`, {
         method: 'POST',
@@ -85,14 +85,6 @@ test('end-to-end dorm workflow: generate plan -> reminders -> unanimous approval
         body: JSON.stringify({ inviteCode: created.invite.code }),
       })
     ).json();
-    await fetch(`${srv.baseUrl}/households/${householdId}/requests/${j1.membership.id}/approve`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${admin.accessToken}` },
-    });
-    await fetch(`${srv.baseUrl}/households/${householdId}/requests/${j2.membership.id}/approve`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${admin.accessToken}` },
-    });
 
     // 3. Both renters submit class schedules
     await fetch(`${srv.baseUrl}/households/${householdId}/schedules/me`, {
@@ -183,19 +175,31 @@ test('end-to-end dorm workflow: generate plan -> reminders -> unanimous approval
     const approvedChange = await targetApprove.json();
     assert.equal(approvedChange.assignment.assignedMemberId, j1.membership.id);
 
-    // 8. Renter 1 marks chore done with optional photo proof
+    // 8. Renter 1 uploads a proof photo and marks chore done with optional photo proof
+    const uploadRes = await fetch(`${srv.baseUrl}/uploads/proof-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${renter1.accessToken}` },
+      body: JSON.stringify({
+        mimeType: 'image/png',
+        base64Data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      }),
+    });
+    assert.equal(uploadRes.status, 201);
+    const uploadedPhoto = await uploadRes.json();
+    assert.match(uploadedPhoto.url, /\/uploads\/proof-.*\.png$/);
+
     const compRes = await fetch(`${srv.baseUrl}/assignments/${r2Assignment.id}/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${renter1.accessToken}` },
       body: JSON.stringify({
-        proofPhotoUrl: 'https://storage.example.com/roomie/proof-1.jpg',
+        proofPhotoUrl: uploadedPhoto.url,
         note: 'All spotless!',
       }),
     });
     assert.equal(compRes.status, 200);
     const completed = await compRes.json();
     assert.equal(completed.assignment.status, 'COMPLETED');
-    assert.equal(completed.completion.proofPhotoUrl, 'https://storage.example.com/roomie/proof-1.jpg');
+    assert.equal(completed.completion.proofPhotoUrl, uploadedPhoto.url);
 
     // Duplicate completion is rejected
     const dupRes = await fetch(`${srv.baseUrl}/assignments/${r2Assignment.id}/complete`, {
@@ -230,7 +234,7 @@ test('end-to-end dorm workflow: generate plan -> reminders -> unanimous approval
     const managed = await managedRes.json();
     assert.equal(managed.units.length, 2);
     assert.equal(managed.evidences.length, 1);
-    assert.equal(managed.evidences[0].proofPhotoUrl, 'https://storage.example.com/roomie/proof-1.jpg');
+    assert.equal(managed.evidences[0].proofPhotoUrl, uploadedPhoto.url);
   } finally {
     await srv.close();
   }

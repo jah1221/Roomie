@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: roomie-api
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @roomie/shared run build && pnpm --filter @roomie/fairness-engine run build && pnpm --filter @roomie/api run prisma:generate && pnpm --filter @roomie/api run build
+    startCommand: pnpm --filter @roomie/api run start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: EMAIL_PROVIDER
+        value: gmail
+      - key: EMAIL_FROM
+        sync: false
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

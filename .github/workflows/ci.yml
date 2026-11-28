@@ -1,0 +1,46 @@
+name: Roomie CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: roomie-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Tests & PWA Web Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @roomie/api run prisma:generate
+
+      - name: Run typechecks and all automated tests
+        run: pnpm run test:all
+
+      - name: Verify PWA web production export
+        env:
+          EXPO_PUBLIC_API_URL: https://api.roomie.example
+        run: pnpm --filter @roomie/mobile run build:web

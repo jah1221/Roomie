@@ -124,6 +124,14 @@ export function createApp(options: CreateAppOptions): Express {
     enabled: rateLimitsEnabled,
   });
 
+  const reminderLimiter = createRateLimiter({
+    windowMs: 60 * 60 * 1000,
+    maxRequests: 10,
+    keyPrefix: 'chore-remind',
+    keyGenerator: (req) => (req as AuthenticatedRequest).auth?.userId ?? req.ip ?? 'anon',
+    enabled: rateLimitsEnabled,
+  });
+
   const authService = new AuthService(
     options.authRepository,
     options.emailSender,
@@ -171,7 +179,7 @@ export function createApp(options: CreateAppOptions): Express {
     '/households/:id/schedules',
     createScheduleRouter(scheduleService, requireAuth, aiExtractLimiter),
   );
-  app.use('/households/:id', createHouseholdPlanRouter(planService, requireAuth));
+  app.use('/households/:id', createHouseholdPlanRouter(planService, requireAuth, reminderLimiter));
   app.use('/assignments', createAssignmentRouter(planService, requireAuth));
   app.use('/change-requests', createChangeRequestRouter(planService, requireAuth));
   app.use('/notifications', createNotificationRouter(householdService, requireAuth));

@@ -117,6 +117,23 @@ export function createHouseholdRouter(
     }
   });
 
+  router.delete(
+    '/:id/members/:memberId',
+    requireAuth,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const result = await householdService.removeMember(
+          req.auth!.userId,
+          String(req.params.id),
+          String(req.params.memberId),
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   router.get('/:id/chores', requireAuth, async (req: AuthenticatedRequest, res, next) => {
     try {
       const chores = await householdService.listChores(req.auth!.userId, String(req.params.id));

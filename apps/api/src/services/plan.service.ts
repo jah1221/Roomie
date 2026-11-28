@@ -381,6 +381,75 @@ export class PlanService {
     return { remindedUserIds: pendingMembers.map((m) => m.userId) };
   }
 
+  async sendChoreReminders(adminUserId: string, householdId: string) {
+    const caller = await this.requireActiveMember(adminUserId, householdId);
+    if (caller.role !== 'ADMIN') {
+      throw new AppError(
+        403,
+        'ADMIN_REQUIRED',
+        'Only the household homeowner/admin can send chore reminders.',
+      );
+    }
+
+    const household = await this.householdRepo.findHouseholdById(householdId);
+    const plans = await this.planRepo.listHouseholdPlans(householdId);
+    const plan = plans[0];
+    if (!plan) {
+      return { notifiedCount: 0, remindedUserIds: [] as string[], reason: 'NO_PLAN' as const };
+    }
+
+    if (plan.status === 'PENDING_APPROVAL') {
+      const { remindedUserIds } = await this.sendApprovalReminders(adminUserId, householdId, plan.id);
+      return {
+        notifiedCount: remindedUserIds.length,
+        remindedUserIds,
+        reason: 'APPROVAL_REMINDER' as const,
+      };
+    }
+
+    if (plan.status !== 'ACTIVE') {
+      return { notifiedCount: 0, remindedUserIds: [] as string[], reason: 'NO_ACTIVE_PLAN' as const };
+    }
+
+    const [members, assignments] = await Promise.all([
+      this.householdRepo.listMembers(householdId, 'ACTIVE'),
+      this.planRepo.listPlanAssignments(plan.id),
+    ]);
+
+    const pendingByMemberId = new Map<string, number>();
+    for (const a of assignments) {
+      if (a.assignedMemberId && (a.status === 'ASSIGNED' || a.status === 'OVERDUE')) {
+        pendingByMemberId.set(a.assignedMemberId, (pendingByMemberId.get(a.assignedMemberId) ?? 0) + 1);
+      }
+    }
+
+    const targets = members.filter((m) => (pendingByMemberId.get(m.id) ?? 0) > 0);
+    if (targets.length === 0) {
+      return { notifiedCount: 0, remindedUserIds: [] as string[], reason: 'ALL_COMPLETED' as const };
+    }
+
+    const unitName = household?.name ?? 'your dorm unit';
+    await this.householdRepo.createNotifications(
+      targets.map((m) => {
+        const count = pendingByMemberId.get(m.id) ?? 1;
+        return {
+          userId: m.userId,
+          householdId,
+          type: 'CHORE_REMINDER',
+          title: `Chore reminder from ${unitName}`,
+          body: `You have ${count} pending shared cleaning ${count === 1 ? 'chore' : 'chores'} this week. Tap to view and mark done.`,
+          deepLink: '/(main)/(dorm)/home',
+        };
+      }),
+    );
+
+    return {
+      notifiedCount: targets.length,
+      remindedUserIds: targets.map((m) => m.userId),
+      reason: 'CHORE_REMINDER' as const,
+    };
+  }
+
   async getReassignCandidates(userId: string, assignmentId: string) {
     const assignment = await this.planRepo.findAssignmentById(assignmentId);
     if (!assignment) {

@@ -301,6 +301,61 @@ export class HouseholdService {
     return result;
   }
 
+  async removeMember(adminUserId: string, householdId: string, targetMemberId: string) {
+    const admin = await this.requireAdmin(adminUserId, householdId);
+    if (admin.id === targetMemberId) {
+      throw new AppError(
+        400,
+        'CANNOT_REMOVE_SELF',
+        'Use leave household instead of removing yourself.',
+      );
+    }
+
+    const target = await this.repo.findMemberById(targetMemberId);
+    if (!target || target.householdId !== householdId || target.status !== 'ACTIVE') {
+      throw new AppError(404, 'MEMBER_NOT_FOUND', 'Active household member not found.');
+    }
+    if (target.role === 'ADMIN') {
+      throw new AppError(403, 'CANNOT_REMOVE_ADMIN', 'Cannot remove another household homeowner/admin.');
+    }
+
+    const household = await this.repo.findHouseholdById(householdId);
+    const result = await this.repo.leaveHouseholdAtomically(householdId, target.id);
+
+    const notifications: Array<{
+      userId: string;
+      householdId: string;
+      type: string;
+      title: string;
+      body: string;
+      deepLink: string;
+    }> = [
+      {
+        userId: target.userId,
+        householdId,
+        type: 'MEMBER_REMOVED',
+        title: `Removed from ${household?.name ?? 'your dorm unit'}`,
+        body: 'The homeowner removed you from this dorm unit.',
+        deepLink: '/(main)',
+      },
+    ];
+
+    for (const remainingUserId of result.remainingActiveUserIds) {
+      if (remainingUserId === adminUserId) continue;
+      notifications.push({
+        userId: remainingUserId,
+        householdId,
+        type: 'MEMBER_LEFT',
+        title: 'A roommate was removed',
+        body: `A tenant was removed from ${household?.name ?? 'the household'}. Any unfinished chores were marked unresolved for reassignment.`,
+        deepLink: '/(main)/(dorm)/members',
+      });
+    }
+
+    await this.repo.createNotifications(notifications);
+    return result;
+  }
+
   async listChores(userId: string, householdId: string): Promise<ChoreRecord[]> {
     await this.requireActiveMember(userId, householdId);
     return this.repo.listChores(householdId);
@@ -346,6 +401,11 @@ export class HouseholdService {
       throw new AppError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
     }
     return updated;
+  }
+
+  async markAllNotificationsRead(userId: string) {
+    const updatedCount = await this.repo.markAllNotificationsRead(userId);
+    return { updatedCount };
   }
 
   private async requireActiveMember(userId: string, householdId: string) {

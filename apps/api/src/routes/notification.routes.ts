@@ -17,6 +17,15 @@ export function createNotificationRouter(
     }
   });
 
+  router.post('/read-all', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const result = await householdService.markAllNotificationsRead(req.auth!.userId);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/:id/read', requireAuth, async (req: AuthenticatedRequest, res, next) => {
     try {
       const notification = await householdService.markNotificationRead(

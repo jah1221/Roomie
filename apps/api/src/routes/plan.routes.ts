@@ -5,6 +5,7 @@ import type { PlanService } from '../services/plan.service.js';
 export function createHouseholdPlanRouter(
   planService: PlanService,
   requireAuth: RequestHandler,
+  reminderLimiter?: RequestHandler,
 ): Router {
   const router = Router({ mergeParams: true });
 
@@ -108,6 +109,24 @@ export function createHouseholdPlanRouter(
       next(err);
     }
   });
+
+  const reminderHandlers: RequestHandler[] = [requireAuth];
+  if (reminderLimiter) reminderHandlers.push(reminderLimiter);
+  router.post(
+    '/reminders/send',
+    ...reminderHandlers,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const result = await planService.sendChoreReminders(
+          req.auth!.userId,
+          String(req.params.id),
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   return router;
 }

@@ -193,6 +193,7 @@ export interface HouseholdRepository {
   ): Promise<void>;
   listNotifications(userId: string): Promise<NotificationRecord[]>;
   markNotificationRead(userId: string, notificationId: string): Promise<NotificationRecord | null>;
+  markAllNotificationsRead(userId: string): Promise<number>;
 }
 
 function mapPrismaChore(row: {
@@ -696,6 +697,14 @@ export class PrismaHouseholdRepository implements HouseholdRepository {
       data: { readAt: new Date() },
     });
   }
+
+  async markAllNotificationsRead(userId: string): Promise<number> {
+    const result = await this.prisma.notification.updateMany({
+      where: { userId, readAt: null },
+      data: { readAt: new Date() },
+    });
+    return result.count;
+  }
 }
 
 export class InMemoryHouseholdRepository implements HouseholdRepository {
@@ -1096,5 +1105,17 @@ export class InMemoryHouseholdRepository implements HouseholdRepository {
     if (!n || n.userId !== userId) return null;
     n.readAt = new Date();
     return n;
+  }
+
+  async markAllNotificationsRead(userId: string): Promise<number> {
+    const now = new Date();
+    let count = 0;
+    for (const n of this.notifications.values()) {
+      if (n.userId === userId && n.readAt === null) {
+        n.readAt = now;
+        count += 1;
+      }
+    }
+    return count;
   }
 }

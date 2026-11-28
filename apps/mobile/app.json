@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
+    "name": "Roomie",
+    "slug": "roomie",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -20,16 +20,21 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Roomie",
+      "shortName": "Roomie",
+      "backgroundColor": "#FAF9F6",
+      "themeColor": "#FAF9F6",
+      "display": "standalone"
     },
     "plugins": [
       "expo-router",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Roomie to select a photo for your local demo profile.",
-          "cameraPermission": false,
+          "photosPermission": "Allow Roomie to choose photos of your profile, class schedule, or completed chores.",
+          "cameraPermission": "Allow Roomie to take photos of your class schedule or completed chores.",
           "microphonePermission": false
         }
       ],

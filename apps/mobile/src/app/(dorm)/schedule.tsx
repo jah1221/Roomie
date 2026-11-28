@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import {
   AppHeader,
@@ -12,7 +12,7 @@ import {
   TextButton,
   TextField,
 } from '@/components/ui';
-import { selectLocalPhoto } from '@/features/auth/local-photo-picker';
+import { selectLocalPhoto, takeLocalPhoto } from '@/features/auth/local-photo-picker';
 import {
   type MobileExceptionReason,
   useRoomieWorkspace,
@@ -25,8 +25,25 @@ const EXCEPTION_OPTIONS = [
   { value: 'GOING_HOME', label: 'Going Home' },
 ] as const;
 
+const MONDAY_TO_SUNDAY = [
+  { dayOfWeek: 1, name: 'Monday' },
+  { dayOfWeek: 2, name: 'Tuesday' },
+  { dayOfWeek: 3, name: 'Wednesday' },
+  { dayOfWeek: 4, name: 'Thursday' },
+  { dayOfWeek: 5, name: 'Friday' },
+  { dayOfWeek: 6, name: 'Saturday' },
+  { dayOfWeek: 0, name: 'Sunday' },
+] as const;
+
+function mondayOrder(dayOfWeek: number): number {
+  return dayOfWeek === 0 ? 7 : dayOfWeek;
+}
+
 export default function DormScheduleScreen() {
   const { colors } = useRoomieTheme();
+  const { width } = useWindowDimensions();
+  const compact = width < 390;
+
   const {
     household,
     startAiSchedulePreview,
@@ -41,9 +58,9 @@ export default function DormScheduleScreen() {
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const [showManualForm, setShowManualForm] = useState(false);
-  const [manualDay, setManualDay] = useState('Mon / Wed');
-  const [manualStart, setManualStart] = useState('14:00');
-  const [manualEnd, setManualEnd] = useState('16:00');
+  const [manualDay, setManualDay] = useState('Mon');
+  const [manualStart, setManualStart] = useState('2:00 PM');
+  const [manualEnd, setManualEnd] = useState('4:00 PM');
   const [manualLabel, setManualLabel] = useState('');
 
   const [exReason, setExReason] = useState<MobileExceptionReason>('EXAM_WEEK');
@@ -53,31 +70,51 @@ export default function DormScheduleScreen() {
 
   if (!household) return null;
 
-  const handleUploadSchedulePhoto = async () => {
+  const handleUploadSchedulePhoto = async (source: 'camera' | 'library') => {
     setUploading(true);
     setNotice('');
     try {
-      const picked = await selectLocalPhoto();
+      const picked =
+        source === 'camera'
+          ? await takeLocalPhoto({ includeBase64: true, allowsEditing: false })
+          : await selectLocalPhoto({ includeBase64: true, allowsEditing: false });
       if (picked.status === 'selected') {
-        startAiSchedulePreview();
+        if (!picked.base64) {
+          setNotice('Could not read schedule image data. Please pick another image.');
+          return;
+        }
+        await startAiSchedulePreview({
+          mimeType: picked.mimeType ?? 'image/jpeg',
+          base64Data: picked.base64,
+        });
       } else if (picked.status === 'cancelled') {
         setNotice('Photo selection cancelled. Try again or add blocks manually.');
       } else {
         setNotice(picked.message);
       }
+    } catch (err) {
+      setNotice(
+        err instanceof Error
+          ? err.message
+          : 'Could not analyze schedule photo. Please try again or add blocks manually.',
+      );
     } finally {
       setUploading(false);
     }
   };
 
   return (
-    <AppScreen tabbed keyboardAvoiding contentContainerStyle={styles.container}>
+    <AppScreen
+      tabbed
+      wide
+      keyboardAvoiding
+      contentContainerStyle={[styles.container, compact && styles.compactContainer]}>
       <AppHeader
         title="My Schedule"
-        subtitle="Upload your class schedule for AI analysis or mark busy/away dates. Class names stay private."
+        subtitle="Upload or snap your class schedule for AI analysis, or mark busy/away dates. Class details stay private."
       />
 
-      <Card style={[styles.card, styles.aiHeroCard]}>
+      <Card style={[styles.card, compact && styles.compactCard, styles.aiHeroCard]}>
         <View style={styles.rowBetween}>
           <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
             Scan class schedule with AI
@@ -85,15 +122,24 @@ export default function DormScheduleScreen() {
           <StatusChip label="AI" tone="info" />
         </View>
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-          Upload a screenshot or photo of your timetable. You&apos;ll get an editable preview to fix
-          any mistake before saving.
+          Take a photo or choose a screenshot of your timetable. Roomie extracts course codes,
+          subject names, and AM/PM times into an editable preview.
         </Text>
-        <PrimaryButton
-          label="Upload Schedule Photo"
-          loading={uploading}
-          loadingLabel="Analyzing schedule..."
-          onPress={() => void handleUploadSchedulePhoto()}
-        />
+        <View style={compact ? styles.stackedButtons : styles.timeRow}>
+          <PrimaryButton
+            label="Take Photo"
+            style={compact ? styles.fullWidth : styles.half}
+            loading={uploading}
+            loadingLabel="Analyzing..."
+            onPress={() => void handleUploadSchedulePhoto('camera')}
+          />
+          <SecondaryButton
+            label="Choose Photo"
+            style={compact ? styles.fullWidth : styles.half}
+            disabled={uploading}
+            onPress={() => void handleUploadSchedulePhoto('library')}
+          />
+        </View>
         {Boolean(notice) && (
           <Text accessibilityRole="alert" style={[typography.supporting, { color: colors.error }]}>
             {notice}
@@ -102,7 +148,12 @@ export default function DormScheduleScreen() {
       </Card>
 
       {household.aiPreviewBlocks && (
-        <Card style={[styles.card, { borderColor: colors.primary, borderWidth: 2 }]}>
+        <Card
+          style={[
+            styles.card,
+            compact && styles.compactCard,
+            { borderColor: colors.primary, borderWidth: 2 },
+          ]}>
           <View style={styles.rowBetween}>
             <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
               Editable AI Preview
@@ -110,38 +161,42 @@ export default function DormScheduleScreen() {
             <StatusChip label="Review" tone="warning" />
           </View>
           <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-            Fix any day, time, or class name below before saving to your schedule.
+            Check each course code, subject name, and AM/PM time below before saving.
           </Text>
 
-          {household.aiPreviewBlocks.map((block) => (
+          {[...household.aiPreviewBlocks]
+            .sort(
+              (a, b) =>
+                mondayOrder(a.dayOfWeek) - mondayOrder(b.dayOfWeek) ||
+                a.startMinute - b.startMinute,
+            )
+            .map((block) => (
             <View key={block.id} style={[styles.previewItem, { borderColor: colors.border }]}>
+              <TextField
+                label="Course code & subject name (private)"
+                placeholder="e.g., CS 101 - Data Structures"
+                value={block.privateLabel}
+                onChangeText={(privateLabel) => updateAiPreviewBlock(block.id, { privateLabel })}
+              />
+              <TextField
+                label="Day"
+                placeholder="e.g., Mon"
+                value={block.dayLabel}
+                onChangeText={(dayLabel) => updateAiPreviewBlock(block.id, { dayLabel })}
+              />
               <View style={styles.timeRow}>
                 <View style={styles.half}>
                   <TextField
-                    label="Days"
-                    value={block.dayLabel}
-                    onChangeText={(dayLabel) => updateAiPreviewBlock(block.id, { dayLabel })}
-                  />
-                </View>
-                <View style={styles.half}>
-                  <TextField
-                    label="Class (private)"
-                    value={block.privateLabel}
-                    onChangeText={(privateLabel) => updateAiPreviewBlock(block.id, { privateLabel })}
-                  />
-                </View>
-              </View>
-              <View style={styles.timeRow}>
-                <View style={styles.half}>
-                  <TextField
-                    label="Start"
+                    label="Start (AM/PM)"
+                    placeholder="9:00 AM"
                     value={block.startTime}
                     onChangeText={(startTime) => updateAiPreviewBlock(block.id, { startTime })}
                   />
                 </View>
                 <View style={styles.half}>
                   <TextField
-                    label="End"
+                    label="End (AM/PM)"
+                    placeholder="11:00 AM"
                     value={block.endTime}
                     onChangeText={(endTime) => updateAiPreviewBlock(block.id, { endTime })}
                   />
@@ -151,20 +206,26 @@ export default function DormScheduleScreen() {
             </View>
           ))}
 
-          <View style={styles.timeRow}>
+          <View style={compact ? styles.stackedButtons : styles.timeRow}>
             <PrimaryButton
               label="Confirm & Save"
-              style={styles.half}
-              onPress={confirmAiPreview}
+              style={compact ? styles.fullWidth : styles.half}
+              onPress={() => void confirmAiPreview()}
             />
-            <SecondaryButton label="Discard" onPress={discardAiPreview} />
+            <SecondaryButton
+              label="Discard"
+              style={compact ? styles.fullWidth : undefined}
+              onPress={discardAiPreview}
+            />
           </View>
         </Card>
       )}
 
-      <Card style={styles.card}>
+      <Card style={[styles.card, compact && styles.compactCard]}>
         <View style={styles.rowBetween}>
-          <Text style={[typography.heading, { color: colors.text }]}>Weekly Class Blocks</Text>
+          <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
+            Weekly Class Blocks
+          </Text>
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
             {household.scheduleBlocks.length} saved
           </Text>
@@ -172,22 +233,43 @@ export default function DormScheduleScreen() {
 
         {household.scheduleBlocks.length === 0 ? (
           <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-            No blocks saved yet. Upload a timetable photo above or add one manually.
+            No blocks saved yet. Scan your timetable above or add one manually.
           </Text>
         ) : (
-          household.scheduleBlocks.map((block) => (
-            <View key={block.id} style={[styles.savedRow, { borderColor: colors.border }]}>
-              <View style={styles.rowBetween}>
-                <Text style={[typography.label, { color: colors.text }]}>{block.dayLabel}</Text>
-                <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-                  {block.startTime} – {block.endTime}
-                </Text>
+          MONDAY_TO_SUNDAY.map((day) => {
+            const dayBlocks = household.scheduleBlocks
+              .filter((b) => b.dayOfWeek === day.dayOfWeek)
+              .sort((a, b) => a.startMinute - b.startMinute);
+
+            return (
+              <View key={day.dayOfWeek} style={[styles.daySection, { borderColor: colors.border }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={[typography.label, { color: colors.text }]}>{day.name}</Text>
+                  <StatusChip
+                    label={dayBlocks.length === 0 ? 'Free' : `${dayBlocks.length} class${dayBlocks.length > 1 ? 'es' : ''}`}
+                    tone={dayBlocks.length === 0 ? 'success' : 'info'}
+                  />
+                </View>
+
+                {dayBlocks.length === 0 ? (
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                    No classes scheduled
+                  </Text>
+                ) : (
+                  dayBlocks.map((block) => (
+                    <View key={block.id} style={styles.classItem}>
+                      <Text style={[typography.label, styles.wrapText, { color: colors.text }]}>
+                        {block.privateLabel || 'Busy'}
+                      </Text>
+                      <Text style={[typography.supporting, styles.wrapText, { color: colors.textSecondary }]}>
+                        {block.startTime} – {block.endTime}
+                      </Text>
+                    </View>
+                  ))
+                )}
               </View>
-              <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                {block.privateLabel || 'Busy'} • Private to you
-              </Text>
-            </View>
-          ))
+            );
+          })
         )}
 
         <SecondaryButton
@@ -197,25 +279,35 @@ export default function DormScheduleScreen() {
 
         {showManualForm && (
           <View style={[styles.previewItem, { borderColor: colors.border }]}>
-            <TextField label="Days" value={manualDay} onChangeText={setManualDay} />
-            <View style={styles.timeRow}>
-              <View style={styles.half}>
-                <TextField label="Start" value={manualStart} onChangeText={setManualStart} />
-              </View>
-              <View style={styles.half}>
-                <TextField label="End" value={manualEnd} onChangeText={setManualEnd} />
-              </View>
-            </View>
             <TextField
-              label="Private label (optional)"
-              placeholder="e.g., Chemistry Lab"
+              label="Course code & subject name (private)"
+              placeholder="e.g., CHEM 101 - General Chemistry"
               value={manualLabel}
               onChangeText={setManualLabel}
             />
+            <TextField label="Day" placeholder="e.g., Mon" value={manualDay} onChangeText={setManualDay} />
+            <View style={styles.timeRow}>
+              <View style={styles.half}>
+                <TextField
+                  label="Start (AM/PM)"
+                  placeholder="2:00 PM"
+                  value={manualStart}
+                  onChangeText={setManualStart}
+                />
+              </View>
+              <View style={styles.half}>
+                <TextField
+                  label="End (AM/PM)"
+                  placeholder="4:00 PM"
+                  value={manualEnd}
+                  onChangeText={setManualEnd}
+                />
+              </View>
+            </View>
             <PrimaryButton
               label="Save Block"
               onPress={() => {
-                addManualScheduleBlock({
+                void addManualScheduleBlock({
                   dayLabel: manualDay,
                   startTime: manualStart,
                   endTime: manualEnd,
@@ -229,7 +321,7 @@ export default function DormScheduleScreen() {
         )}
       </Card>
 
-      <Card style={styles.card}>
+      <Card style={[styles.card, compact && styles.compactCard]}>
         <Text style={[typography.heading, { color: colors.text }]}>Busy or away dates</Text>
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
           Mark exam week, heavy school days, or trips home so chores route around your schedule.
@@ -241,11 +333,11 @@ export default function DormScheduleScreen() {
           onChange={(val) => setExReason(val)}
         />
 
-        <View style={styles.timeRow}>
-          <View style={styles.half}>
+        <View style={compact ? styles.stackedButtons : styles.timeRow}>
+          <View style={compact ? styles.fullWidth : styles.half}>
             <TextField label="Start date" value={exStart} onChangeText={setExStart} />
           </View>
-          <View style={styles.half}>
+          <View style={compact ? styles.fullWidth : styles.half}>
             <TextField label="End date" value={exEnd} onChangeText={setExEnd} />
           </View>
         </View>
@@ -258,7 +350,7 @@ export default function DormScheduleScreen() {
         <PrimaryButton
           label="Save Busy / Away Dates"
           onPress={() => {
-            addBusyException({
+            void addBusyException({
               startDate: exStart,
               endDate: exEnd,
               reason: exReason,
@@ -270,11 +362,11 @@ export default function DormScheduleScreen() {
 
         {household.exceptions.map((ex) => (
           <View key={ex.id} style={[styles.savedRow, { borderColor: colors.border }]}>
-            <Text style={[typography.label, { color: colors.text }]}>
+            <Text style={[typography.label, styles.wrapText, { color: colors.text }]}>
               {ex.startDate} → {ex.endDate} ({ex.reason.replace('_', ' ')})
             </Text>
             {Boolean(ex.privateNote) && (
-              <Text style={[typography.supporting, { color: colors.textSecondary }]}>
+              <Text style={[typography.supporting, styles.wrapText, { color: colors.textSecondary }]}>
                 {ex.privateNote}
               </Text>
             )}
@@ -287,7 +379,9 @@ export default function DormScheduleScreen() {
 
 const styles = StyleSheet.create({
   container: { gap: spacing.lg },
+  compactContainer: { gap: spacing.md },
   card: { gap: spacing.md, padding: spacing.xl },
+  compactCard: { padding: spacing.lg },
   aiHeroCard: { backgroundColor: '#F6F1FF', borderColor: palette.lavender },
   rowBetween: {
     flexDirection: 'row',
@@ -295,9 +389,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  flex: { flex: 1 },
+  flex: { flex: 1, flexShrink: 1 },
+  wrapText: { flexShrink: 1 },
   previewItem: { gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: 1 },
-  savedRow: { paddingTop: spacing.sm, borderTopWidth: 1, gap: spacing.xs },
+  savedRow: { paddingTop: spacing.md, borderTopWidth: 1, gap: spacing.xs },
+  daySection: { paddingTop: spacing.md, borderTopWidth: 1, gap: spacing.xs },
+  classItem: { paddingLeft: spacing.sm, paddingTop: 2, gap: 2 },
+  savedMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
   timeRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  half: { flex: 1 },
+  stackedButtons: { gap: spacing.sm },
+  fullWidth: { width: '100%' },
+  half: { flex: 1, minWidth: 0 },
 });

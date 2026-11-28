@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { Alert, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
 import {
   AppHeader,
@@ -12,6 +13,7 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
+import { shareInviteCode } from '@/features/pwa/share-invite';
 import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function DormMembersScreen() {
@@ -20,10 +22,11 @@ export default function DormMembersScreen() {
   const {
     household,
     toggleAdminParticipation,
-    approvePendingMember,
     leaveHousehold,
     markNotificationRead,
   } = useRoomieWorkspace();
+
+  const [copied, setCopied] = useState(false);
 
   if (!household) return null;
 
@@ -31,12 +34,10 @@ export default function DormMembersScreen() {
   const unreadCount = household.notifications.filter((n) => !n.read).length;
 
   const handleShareInvite = async () => {
-    try {
-      await Share.share({
-        message: `Join our dorm "${household.name}" on Roomie using invite code: ${household.inviteCode}`,
-      });
-    } catch {
-      // User dismissed share sheet
+    const outcome = await shareInviteCode(household.name, household.inviteCode);
+    if (outcome === 'copied') {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   };
 
@@ -59,24 +60,27 @@ export default function DormMembersScreen() {
   };
 
   return (
-    <AppScreen tabbed contentContainerStyle={styles.container}>
+    <AppScreen tabbed wide contentContainerStyle={styles.container}>
       <AppHeader
         title="Household"
         subtitle={`${household.name} • ${activeCount}/10 active members`}
       />
 
-      <Card style={[styles.card, styles.inviteCard]}>
+      <Card variant="highlight" style={styles.card}>
         <View style={styles.rowBetween}>
           <Text style={[typography.heading, { color: colors.text }]}>Dorm Invite Code</Text>
-          <StatusChip label="Pending Approval" tone="info" />
+          <StatusChip label="Instant Join" tone="success" />
         </View>
-        <Text style={[typography.display, styles.inviteCode, { color: colors.text }]}>
+        <Text selectable style={[typography.display, styles.inviteCode, { color: colors.text }]}>
           {household.inviteCode}
         </Text>
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-          Share this code with student renters. New requests appear below for homeowner approval.
+          Share this code with your tenants. Anyone with this code joins the dorm right away.
         </Text>
-        <PrimaryButton label="Share Invite Code" onPress={() => void handleShareInvite()} />
+        <PrimaryButton
+          label={copied ? '✓ Invite Code Copied!' : 'Copy / Share Invite Code'}
+          onPress={() => void handleShareInvite()}
+        />
       </Card>
 
       {household.myRole === 'ADMIN' && (
@@ -118,14 +122,7 @@ export default function DormMembersScreen() {
                   : 'Student Renter'}
               </Text>
             </View>
-            {member.status === 'PENDING' && household.myRole === 'ADMIN' ? (
-              <SecondaryButton label="Approve" onPress={() => approvePendingMember(member.id)} />
-            ) : (
-              <StatusChip
-                label={member.status}
-                tone={member.status === 'ACTIVE' ? 'success' : 'warning'}
-              />
-            )}
+            <StatusChip label="Active" tone="success" />
           </View>
         ))}
       </Card>

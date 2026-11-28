@@ -9,6 +9,7 @@ import { OnboardingProvider } from '@/features/onboarding/onboarding-context';
 import { AuthProvider } from '@/features/auth/auth-context';
 import { RoomieWorkspaceProvider } from '@/features/household/household-context';
 import { StartupGate } from '@/features/onboarding/startup-gate';
+import { PwaInstallBanner } from '@/features/pwa/pwa-install-banner';
 import { lightColors } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -36,10 +37,12 @@ export default function RootLayout() {
         <Stack.Screen name="auth" />
         <Stack.Screen name="household" />
         <Stack.Screen name="(owner)" />
+        <Stack.Screen name="unit-monitor" />
         <Stack.Screen name="(dorm)" />
       </Stack>
       </View>
       <StartupGate onReady={() => setStartupReady(true)} />
+      {startupReady && <PwaInstallBanner />}
       </View>
       </RoomieWorkspaceProvider>
       </AuthProvider>

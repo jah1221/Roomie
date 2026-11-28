@@ -279,6 +279,45 @@ export const roomieApi = {
       body: JSON.stringify(payload),
     });
   },
+  getReassignCandidates(accessToken: string, assignmentId: string) {
+    return requestJson<{
+      assignmentId: string;
+      dueDate: string;
+      isHeavyChore: boolean;
+      allBusy: boolean;
+      canDeferWhenAllBusy: boolean;
+      tomorrowDate: string;
+      nextWeekDate: string;
+      recommendedMemberId: string | null;
+      candidates: Array<{
+        memberId: string;
+        displayName: string;
+        available: boolean;
+        hasSubmittedAvailability: boolean;
+      }>;
+    }>(`/assignments/${assignmentId}/reassign-candidates`, {
+      method: 'GET',
+      accessToken,
+    });
+  },
+  listHouseholdChangeRequests(accessToken: string, householdId: string) {
+    return requestJson<{
+      changeRequests: Array<{
+        id: string;
+        assignmentId: string;
+        choreTitle: string;
+        type: 'REASSIGN' | 'SWAP' | 'DEFER_NEXT_WEEK';
+        requestedByMemberId: string;
+        targetMemberId: string | null;
+        proposedDueDate: string | null;
+        reason: string;
+        status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
+      }>;
+    }>(`/households/${householdId}/change-requests`, {
+      method: 'GET',
+      accessToken,
+    });
+  },
   requestAssignmentChange(
     accessToken: string,
     assignmentId: string,

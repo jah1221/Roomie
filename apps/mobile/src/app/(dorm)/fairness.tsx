@@ -38,13 +38,15 @@ export default function DormFairnessScreen() {
     household.members.find((m) => m.id === id)?.name ?? 'Roommate';
 
   return (
-    <AppScreen tabbed contentContainerStyle={styles.container}>
+    <AppScreen tabbed wide contentContainerStyle={styles.container}>
       <AppHeader
         title="Fairness & Plan"
         subtitle="4-week rolling effort balance and unanimous schedule approval."
       />
 
-      <Card style={styles.card}>
+      <Card
+        variant={household.planStatus === 'PENDING_APPROVAL' ? 'highlight' : 'default'}
+        style={styles.card}>
         <View style={styles.rowBetween}>
           <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
             Weekly Plan Approval
@@ -162,18 +164,25 @@ export default function DormFairnessScreen() {
               <Text style={[typography.supporting, { color: colors.textSecondary }]}>
                 {memberName(req.fromMemberId)} → {memberName(req.toMemberId)} • {req.reason}
               </Text>
-              {req.status === 'PENDING' && (
+              {req.status === 'PENDING' && req.toMemberId === household.myMemberId && (
                 <View style={styles.buttonPair}>
                   <PrimaryButton
                     label="Approve & Take"
+                    size="sm"
                     style={styles.flex}
                     onPress={() => respondReassignment(req.id, 'APPROVED')}
                   />
                   <SecondaryButton
                     label="Decline"
+                    size="sm"
                     onPress={() => respondReassignment(req.id, 'REJECTED')}
                   />
                 </View>
+              )}
+              {req.status === 'PENDING' && req.toMemberId !== household.myMemberId && (
+                <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                  Waiting for {req.toMemberId ? memberName(req.toMemberId) : 'roommate'} to respond.
+                </Text>
               )}
             </View>
           ))

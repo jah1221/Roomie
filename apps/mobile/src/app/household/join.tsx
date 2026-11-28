@@ -24,12 +24,12 @@ export default function JoinHouseholdScreen() {
     setBusy(true);
     try {
       await joinHousehold(code.trim().toUpperCase());
-      router.replace('/household/pending');
+      router.replace('/(dorm)/home');
     } catch (err) {
       setError(
         err instanceof RoomieApiError
           ? err.message
-          : 'Could not send join request. Check your invite code and connection.',
+          : 'Could not join dorm. Check your invite code and connection.',
       );
     } finally {
       setBusy(false);
@@ -40,7 +40,7 @@ export default function JoinHouseholdScreen() {
     <AppScreen keyboardAvoiding contentContainerStyle={styles.container}>
       <AppHeader
         title="Join a dorm"
-        subtitle="Enter the invite code from your homeowner to request access."
+        subtitle="Enter the invite code from your homeowner to join right away."
         onBack={() => router.back()}
       />
 
@@ -53,16 +53,16 @@ export default function JoinHouseholdScreen() {
           onChangeText={setCode}
           error={error || undefined}
           disabled={busy}
-          hint="Your homeowner will approve your request before private dorm schedules appear."
+          hint="No approval wait — entering a valid invite code takes you straight into your dorm."
         />
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-          Once approved, you can upload your class schedule photo for AI analysis and review your
-          weekly cleaning chores.
+          Right after joining, you can upload or snap a photo of your class schedule for AI analysis
+          and view your shared cleaning chores.
         </Text>
         <PrimaryButton
-          label="Send Join Request"
+          label="Join Dorm"
           loading={busy}
-          loadingLabel="Sending request..."
+          loadingLabel="Joining dorm..."
           onPress={() => void handleJoin()}
         />
       </Card>

@@ -5,12 +5,14 @@ import helmet from 'helmet';
 import { SHARED_CLEANING_PRESETS } from '@roomie/shared';
 import type { ApiEnv } from './config/env.js';
 import type { EmailSender } from './lib/email.js';
+import { AppError } from './lib/errors.js';
 import {
   createScheduleExtractor,
   type ScheduleExtractor,
 } from './lib/schedule-extractor.js';
-import { createRequireAuth } from './middleware/auth.js';
+import { createRequireAuth, type AuthenticatedRequest } from './middleware/auth.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { createRateLimiter } from './middleware/rate-limit.js';
 import type { AuthRepository } from './repositories/auth.repository.js';
 import {
   InMemoryHouseholdRepository,
@@ -48,17 +50,79 @@ export interface CreateAppOptions {
   planRepository?: PlanRepository;
   scheduleExtractor?: ScheduleExtractor;
   emailSender: EmailSender;
+  enforceRateLimitsInTest?: boolean;
 }
 
 export function createApp(options: CreateAppOptions): Express {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
-  app.use(cors());
-  app.use(express.json({ limit: '12mb' }));
+
+  const allowedOrigins = (options.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Native mobile apps, health checks, and curl have no Origin header
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        // When CORS_ORIGINS is not configured in dev/test, allow local testing seamlessly
+        if (allowedOrigins.length === 0 && options.env.NODE_ENV !== 'production') {
+          callback(null, true);
+          return;
+        }
+        if (allowedOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new AppError(403, 'CORS_ORIGIN_BLOCKED', 'Origin is not allowed by CORS policy.'));
+      },
+    }),
+  );
+
+  app.use(express.json({ limit: '10mb' }));
+
+  const rateLimitsEnabled =
+    options.env.NODE_ENV !== 'test' || Boolean(options.enforceRateLimitsInTest);
+
+  const requestOtpLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 5,
+    keyPrefix: 'otp-req',
+    enabled: rateLimitsEnabled,
+  });
+
+  const verifyOtpLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 15,
+    keyPrefix: 'otp-verify',
+    enabled: rateLimitsEnabled,
+  });
+
+  const aiExtractLimiter = createRateLimiter({
+    windowMs: 60 * 60 * 1000,
+    maxRequests: 12,
+    keyPrefix: 'ai-extract',
+    keyGenerator: (req) => (req as AuthenticatedRequest).auth?.userId ?? req.ip ?? 'anon',
+    enabled: rateLimitsEnabled,
+  });
+
+  const uploadLimiter = createRateLimiter({
+    windowMs: 60 * 60 * 1000,
+    maxRequests: 30,
+    keyPrefix: 'proof-upload',
+    keyGenerator: (req) => (req as AuthenticatedRequest).auth?.userId ?? req.ip ?? 'anon',
+    enabled: rateLimitsEnabled,
+  });
 
   const authService = new AuthService(
     options.authRepository,
@@ -91,7 +155,7 @@ export function createApp(options: CreateAppOptions): Express {
     res.status(200).json({ presets: SHARED_CLEANING_PRESETS });
   });
 
-  app.use('/auth', createAuthRouter(authService));
+  app.use('/auth', createAuthRouter(authService, { requestOtpLimiter, verifyOtpLimiter }));
   app.use('/me', createMeRouter(authService, requireAuth));
   app.get('/households/managed', requireAuth, async (req, res, next) => {
     try {
@@ -103,14 +167,27 @@ export function createApp(options: CreateAppOptions): Express {
     }
   });
   app.use('/households', createHouseholdRouter(householdService, requireAuth));
-  app.use('/households/:id/schedules', createScheduleRouter(scheduleService, requireAuth));
+  app.use(
+    '/households/:id/schedules',
+    createScheduleRouter(scheduleService, requireAuth, aiExtractLimiter),
+  );
   app.use('/households/:id', createHouseholdPlanRouter(planService, requireAuth));
   app.use('/assignments', createAssignmentRouter(planService, requireAuth));
   app.use('/change-requests', createChangeRequestRouter(planService, requireAuth));
   app.use('/notifications', createNotificationRouter(householdService, requireAuth));
+
   const uploadDir = path.resolve(process.cwd(), 'uploads');
+  const supabaseStorage =
+    options.env.SUPABASE_URL && options.env.SUPABASE_SERVICE_ROLE_KEY
+      ? {
+          url: options.env.SUPABASE_URL,
+          serviceRoleKey: options.env.SUPABASE_SERVICE_ROLE_KEY,
+          bucket: options.env.SUPABASE_STORAGE_BUCKET,
+        }
+      : null;
+
   app.use('/uploads', express.static(uploadDir));
-  app.use('/uploads', createUploadRouter(uploadDir, requireAuth));
+  app.use('/uploads', createUploadRouter(uploadDir, requireAuth, { uploadLimiter, supabaseStorage }));
 
   app.use(errorHandler);
   return app;

@@ -5,8 +5,10 @@ import type { ScheduleService } from '../services/schedule.service.js';
 export function createScheduleRouter(
   scheduleService: ScheduleService,
   requireAuth: RequestHandler,
+  aiExtractLimiter?: RequestHandler,
 ): Router {
   const router = Router({ mergeParams: true });
+  const guardAiExtract: RequestHandler = aiExtractLimiter ?? ((_req, _res, next) => next());
 
   router.get('/me', requireAuth, async (req: AuthenticatedRequest, res, next) => {
     try {
@@ -33,7 +35,7 @@ export function createScheduleRouter(
     }
   });
 
-  router.post('/ai-extract', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  router.post('/ai-extract', requireAuth, guardAiExtract, async (req: AuthenticatedRequest, res, next) => {
     try {
       const result = await scheduleService.extractFromImage(
         req.auth!.userId,

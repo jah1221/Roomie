@@ -1,10 +1,22 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import type { AuthService } from '../services/auth.service.js';
 
-export function createAuthRouter(authService: AuthService): Router {
-  const router = Router();
+export interface AuthRouterLimiters {
+  requestOtpLimiter?: RequestHandler;
+  verifyOtpLimiter?: RequestHandler;
+}
 
-  router.post('/request-otp', async (req, res, next) => {
+const noop: RequestHandler = (_req, _res, next) => next();
+
+export function createAuthRouter(
+  authService: AuthService,
+  limiters: AuthRouterLimiters = {},
+): Router {
+  const router = Router();
+  const requestOtpLimiter = limiters.requestOtpLimiter ?? noop;
+  const verifyOtpLimiter = limiters.verifyOtpLimiter ?? noop;
+
+  router.post('/request-otp', requestOtpLimiter, async (req, res, next) => {
     try {
       const result = await authService.requestOtp(req.body);
       res.status(200).json(result);
@@ -13,7 +25,7 @@ export function createAuthRouter(authService: AuthService): Router {
     }
   });
 
-  router.post('/verify-otp', async (req, res, next) => {
+  router.post('/verify-otp', verifyOtpLimiter, async (req, res, next) => {
     try {
       const result = await authService.verifyOtp(req.body);
       res.status(200).json(result);

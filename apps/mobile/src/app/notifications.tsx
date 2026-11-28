@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { AppScreen, Card, EmptyState, SecondaryButton, StatusChip } from '@/components/ui';
+import { useRoomieWorkspace } from '@/features/household/household-context';
 import {
   type AppNotification,
   useNotifications,
@@ -56,6 +57,7 @@ function getNotifVisual(type: string) {
 
 export default function NotificationsScreen() {
   const { colors } = useRoomieTheme();
+  const { household, isHomeowner } = useRoomieWorkspace();
   const {
     notifications,
     unreadCount,
@@ -68,6 +70,9 @@ export default function NotificationsScreen() {
   } = useNotifications();
   const [enablingAlerts, setEnablingAlerts] = useState(false);
 
+  const isManagerOnlyOwner =
+    isHomeowner && (!household || (household.myRole === 'ADMIN' && !household.adminParticipatesInChores));
+
   useEffect(() => {
     void refreshNotifications();
   }, [refreshNotifications]);
@@ -76,25 +81,43 @@ export default function NotificationsScreen() {
     if (!item.readAt) {
       void markRead(item.id);
     }
-    if (item.type === 'MEMBER_REMOVED') {
-      router.replace('/(main)');
+    if (item.type === 'MEMBER_REMOVED' || item.type === 'JOIN_REJECTED') {
+      router.replace('/household');
       return;
     }
-    if (item.deepLink?.includes('units')) {
+    if (item.type === 'CHORE_COMPLETED' || item.deepLink?.includes('evidences')) {
+      router.push('/(owner)/evidences');
+      return;
+    }
+    if (isManagerOnlyOwner || item.deepLink?.includes('units')) {
       router.push('/(owner)/units');
       return;
     }
-    if (item.deepLink?.includes('fairness')) {
+    if (
+      item.type === 'PLAN_READY' ||
+      item.type === 'PLAN_REMINDER' ||
+      item.type === 'PLAN_EXPIRED' ||
+      item.type === 'CHANGE_REQUEST' ||
+      item.type === 'CHANGE_REQUEST_RESOLVED' ||
+      item.deepLink?.includes('fairness')
+    ) {
       router.push('/(dorm)/fairness');
       return;
     }
-    if (item.deepLink?.includes('members')) {
+    if (item.type === 'JOIN_APPROVED' || item.deepLink?.includes('schedule')) {
+      router.push('/(dorm)/schedule');
+      return;
+    }
+    if (
+      item.type === 'MEMBER_LEFT' ||
+      item.type === 'ADMIN_SUCCEEDED' ||
+      item.deepLink?.includes('members') ||
+      item.deepLink?.includes('household')
+    ) {
       router.push('/(dorm)/members');
       return;
     }
-    if (item.deepLink?.includes('home') || item.type === 'CHORE_REMINDER') {
-      router.push('/(dorm)/home');
-    }
+    router.push('/(dorm)/home');
   };
 
   const handleEnableBrowserAlerts = async () => {
@@ -113,7 +136,7 @@ export default function NotificationsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(main)'))}
           style={({ pressed }) => [styles.circleBtn, webPillShadow, pressed && styles.pressed]}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}

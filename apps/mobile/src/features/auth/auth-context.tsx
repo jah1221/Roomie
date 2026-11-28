@@ -83,6 +83,36 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
+  // Proactively refresh access token before the 15-minute TTL expires
+  useEffect(() => {
+    if (!state.accessToken || !state.refreshToken) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const refreshed = await roomieApi.refreshSession(state.refreshToken!);
+          if (state.rememberMe) {
+            await saveRefreshToken(refreshed.refreshToken);
+          }
+          if (!cancelled) {
+            setState((prev) => ({
+              ...prev,
+              accessToken: refreshed.accessToken,
+              refreshToken: refreshed.refreshToken,
+              user: refreshed.user,
+            }));
+          }
+        } catch {
+          // Keep current state until explicit sign-out or next retry
+        }
+      })();
+    }, 12 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [state.accessToken, state.refreshToken, state.rememberMe]);
+
   const setRememberMe = (value: boolean) => {
     setState((prev) => ({ ...prev, rememberMe: value }));
   };

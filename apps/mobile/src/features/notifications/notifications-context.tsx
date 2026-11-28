@@ -110,6 +110,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
 
   const refreshNotifications = useCallback(async () => {
     if (!token) {
+      dismissToast();
       setNotifications([]);
       seenIdsRef.current.clear();
       hasLoadedInitialRef.current = false;
@@ -168,8 +169,9 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         window.removeEventListener('focus', onWindowFocus);
       }
+      dismissToast();
     };
-  }, [token, refreshNotifications]);
+  }, [token, refreshNotifications, dismissToast]);
 
   const enableBrowserAlerts = useCallback(async (): Promise<BrowserAlertPermission> => {
     if (Platform.OS !== 'web' || typeof window === 'undefined' || !('Notification' in window)) {

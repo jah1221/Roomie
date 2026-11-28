@@ -11,15 +11,14 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
+import { useNotifications } from '@/features/notifications/notifications-context';
 import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function OwnerAccountScreen() {
   const { colors } = useRoomieTheme();
   const { state: authState, logout } = useAuth();
-  const { household, managedUnits, markNotificationRead } = useRoomieWorkspace();
-
-  const notifications = household?.notifications ?? [];
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const { managedUnits } = useRoomieWorkspace();
+  const { notifications, unreadCount, markRead } = useNotifications();
 
   return (
     <AppScreen tabbed contentContainerStyle={styles.container}>
@@ -58,15 +57,15 @@ export default function OwnerAccountScreen() {
         ) : (
           notifications.map((notif) => (
             <View key={notif.id} style={[styles.notifRow, { borderColor: colors.border }]}>
-              {!notif.read && <View style={styles.unreadDot} />}
+              {!notif.readAt && <View style={styles.unreadDot} />}
               <View style={styles.flex}>
                 <Text style={[typography.label, { color: colors.text }]}>{notif.title}</Text>
                 <Text style={[typography.supporting, { color: colors.textSecondary }]}>
                   {notif.body}
                 </Text>
               </View>
-              {!notif.read && (
-                <TextButton label="Read" onPress={() => void markNotificationRead(notif.id)} />
+              {!notif.readAt && (
+                <TextButton label="Read" onPress={() => void markRead(notif.id)} />
               )}
             </View>
           ))

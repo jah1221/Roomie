@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
@@ -148,8 +149,10 @@ export interface MobileReassignmentRequest {
   id: string;
   assignmentId: string;
   choreTitle: string;
+  type: 'REASSIGN' | 'SWAP' | 'DEFER_NEXT_WEEK';
   fromMemberId: string;
   toMemberId: string;
+  proposedDueDate?: string | null;
   reason: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
@@ -338,7 +341,7 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
   const [household, setHousehold] = useState<MobileHouseholdState | null>(null);
   const [managedUnits, setManagedUnits] = useState<ManagedUnitSummary[]>([]);
   const [evidences, setEvidences] = useState<CompletionEvidenceItem[]>([]);
-  const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | undefined>(undefined);
+  const selectedHouseholdIdRef = useRef<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -347,13 +350,13 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
       setHousehold(null);
       setManagedUnits([]);
       setEvidences([]);
-      setSelectedHouseholdId(undefined);
+      selectedHouseholdIdRef.current = undefined;
       setHydrated(true);
       return;
     }
     setLoading(true);
     try {
-      const targetId = preferredHouseholdId ?? selectedHouseholdId;
+      const targetId = preferredHouseholdId ?? selectedHouseholdIdRef.current;
       const [current, managed] = await Promise.all([
         roomieApi.getCurrentHousehold(token, targetId) as Promise<{
           membership: {
@@ -525,79 +528,84 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
         };
       });
 
-      setHousehold((prev) => ({
-        id: hid,
-        name: current.household!.name,
-        inviteCode: current.activeInvite?.code ?? prev?.inviteCode ?? '',
-        myMemberId: current.membership!.id,
-        myRole: current.membership!.role,
-        membershipStatus: 'ACTIVE',
-        adminParticipatesInChores: adminMember?.participatesInChores ?? false,
-        planId: planData.plan?.id ?? null,
-        planStatus:
-          planData.plan?.status === 'ACTIVE'
-            ? 'ACTIVE'
-            : planData.plan?.status === 'PENDING_APPROVAL'
-              ? 'PENDING_APPROVAL'
-              : 'NONE',
-        approvedMemberIds: (planData.approvals ?? [])
-          .filter((a) => a.decision === 'APPROVED')
-          .map((a) => a.memberId),
-        members: mappedMembers,
-        chores: mappedChores,
-        scheduleBlocks: (schedData.blocks ?? []).map((b) => ({
-          id: b.id,
-          dayOfWeek: b.dayOfWeek,
-          dayLabel: DAY_NAMES[b.dayOfWeek] ?? 'Mon',
-          startMinute: b.startMinute,
-          endMinute: b.endMinute,
-          startTime: minuteToTime(b.startMinute),
-          endTime: minuteToTime(b.endMinute),
-          privateLabel: b.privateLabel ?? 'Busy',
-          source: b.source,
-        })),
-        aiImportId: prev?.aiImportId ?? null,
-        aiPreviewBlocks: prev?.aiPreviewBlocks ?? null,
-        exceptions: (schedData.exceptions ?? []).map((e) => ({
-          id: e.id,
-          startDate: e.startDate,
-          endDate: e.endDate,
-          reason: e.reasonType,
-          privateNote: e.privateNote ?? '',
-        })),
-        assignments: mappedAssignments,
-        reassignmentRequests: (changeReqData.changeRequests ?? [])
-          .filter((r) => r.status !== 'EXPIRED')
-          .map((r) => ({
-            id: r.id,
-            assignmentId: r.assignmentId,
-            choreTitle: r.choreTitle,
-            fromMemberId: r.requestedByMemberId,
-            toMemberId: r.targetMemberId ?? '',
-            reason: r.reason,
-            status:
-              r.status === 'APPROVED'
-                ? 'APPROVED'
-                : r.status === 'REJECTED'
-                  ? 'REJECTED'
-                  : 'PENDING',
+      setHousehold((prev) => {
+        const sameHousehold = prev?.id === hid;
+        return {
+          id: hid,
+          name: current.household!.name,
+          inviteCode: current.activeInvite?.code ?? (sameHousehold ? prev.inviteCode : '') ?? '',
+          myMemberId: current.membership!.id,
+          myRole: current.membership!.role,
+          membershipStatus: 'ACTIVE',
+          adminParticipatesInChores: adminMember?.participatesInChores ?? false,
+          planId: planData.plan?.id ?? null,
+          planStatus:
+            planData.plan?.status === 'ACTIVE'
+              ? 'ACTIVE'
+              : planData.plan?.status === 'PENDING_APPROVAL'
+                ? 'PENDING_APPROVAL'
+                : 'NONE',
+          approvedMemberIds: (planData.approvals ?? [])
+            .filter((a) => a.decision === 'APPROVED')
+            .map((a) => a.memberId),
+          members: mappedMembers,
+          chores: mappedChores,
+          scheduleBlocks: (schedData.blocks ?? []).map((b) => ({
+            id: b.id,
+            dayOfWeek: b.dayOfWeek,
+            dayLabel: DAY_NAMES[b.dayOfWeek] ?? 'Mon',
+            startMinute: b.startMinute,
+            endMinute: b.endMinute,
+            startTime: minuteToTime(b.startMinute),
+            endTime: minuteToTime(b.endMinute),
+            privateLabel: b.privateLabel ?? 'Busy',
+            source: b.source,
           })),
-        notifications: (notifData.notifications ?? []).map((n) => ({
-          id: n.id,
-          title: n.title,
-          body: n.body,
-          read: Boolean(n.readAt),
-        })),
-      }));
+          aiImportId: sameHousehold ? prev.aiImportId : null,
+          aiPreviewBlocks: sameHousehold ? prev.aiPreviewBlocks : null,
+          exceptions: (schedData.exceptions ?? []).map((e) => ({
+            id: e.id,
+            startDate: e.startDate,
+            endDate: e.endDate,
+            reason: e.reasonType,
+            privateNote: e.privateNote ?? '',
+          })),
+          assignments: mappedAssignments,
+          reassignmentRequests: (changeReqData.changeRequests ?? [])
+            .filter((r) => r.status !== 'EXPIRED')
+            .map((r) => ({
+              id: r.id,
+              assignmentId: r.assignmentId,
+              choreTitle: r.choreTitle,
+              type: r.type,
+              fromMemberId: r.requestedByMemberId,
+              toMemberId: r.targetMemberId ?? '',
+              proposedDueDate: r.proposedDueDate ?? null,
+              reason: r.reason,
+              status:
+                r.status === 'APPROVED'
+                  ? 'APPROVED'
+                  : r.status === 'REJECTED'
+                    ? 'REJECTED'
+                    : 'PENDING',
+            })),
+          notifications: (notifData.notifications ?? []).map((n) => ({
+            id: n.id,
+            title: n.title,
+            body: n.body,
+            read: Boolean(n.readAt),
+          })),
+        };
+      });
     } finally {
       setLoading(false);
       setHydrated(true);
     }
-  }, [token, selectedHouseholdId, authState.user?.id, authState.user?.displayName]);
+  }, [token, authState.user?.id, authState.user?.displayName]);
 
   const selectHousehold = useCallback(
     async (householdId: string) => {
-      setSelectedHouseholdId(householdId);
+      selectedHouseholdIdRef.current = householdId;
       await refreshWorkspace(householdId);
     },
     [refreshWorkspace],
@@ -874,8 +882,10 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
                   id: cr.id,
                   assignmentId: cr.assignmentId,
                   choreTitle: assignmentTitle,
+                  type: 'REASSIGN',
                   fromMemberId: cr.requestedByMemberId,
                   toMemberId: cr.targetMemberId!,
+                  proposedDueDate: null,
                   reason: cr.reason,
                   status: cr.status,
                 },

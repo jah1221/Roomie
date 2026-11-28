@@ -53,7 +53,10 @@ export function LiveNotificationBanner() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dismiss notification"
-          onPress={dismissToast}
+          onPress={(e) => {
+            e.stopPropagation();
+            dismissToast();
+          }}
           hitSlop={10}
           style={styles.closeBtn}>
           <SymbolView

@@ -66,22 +66,24 @@ export default function DormMembersScreen() {
         subtitle={`${household.name} • ${activeCount}/10 active members`}
       />
 
-      <Card variant="highlight" style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={[typography.heading, { color: colors.text }]}>Dorm Invite Code</Text>
-          <StatusChip label="Instant Join" tone="success" />
-        </View>
-        <Text selectable style={[typography.display, styles.inviteCode, { color: colors.text }]}>
-          {household.inviteCode}
-        </Text>
-        <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-          Share this code with your tenants. Anyone with this code joins the dorm right away.
-        </Text>
-        <PrimaryButton
-          label={copied ? '✓ Invite Code Copied!' : 'Copy / Share Invite Code'}
-          onPress={() => void handleShareInvite()}
-        />
-      </Card>
+      {household.myRole === 'ADMIN' && Boolean(household.inviteCode) && (
+        <Card variant="highlight" style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={[typography.heading, { color: colors.text }]}>Dorm Invite Code</Text>
+            <StatusChip label="Instant Join" tone="success" />
+          </View>
+          <Text selectable style={[typography.display, styles.inviteCode, { color: colors.text }]}>
+            {household.inviteCode}
+          </Text>
+          <Text style={[typography.supporting, { color: colors.textSecondary }]}>
+            Share this code with your tenants. Anyone with this code joins the dorm right away.
+          </Text>
+          <PrimaryButton
+            label={copied ? '✓ Invite Code Copied!' : 'Copy / Share Invite Code'}
+            onPress={() => void handleShareInvite()}
+          />
+        </Card>
+      )}
 
       {household.myRole === 'ADMIN' && (
         <Card style={styles.card}>

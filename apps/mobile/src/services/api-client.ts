@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export interface ApiErrorPayload {
   error?: {
     code?: string;
@@ -39,16 +41,18 @@ const DEFAULT_API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhos
 
 export function getApiBaseUrl(): string {
   const configured = DEFAULT_API_BASE_URL.replace(/\/+$/, '');
+  const hostname =
+    Platform.OS === 'web' && typeof window !== 'undefined' ? window.location?.hostname : undefined;
   if (
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    (hostname === 'localhost' || hostname === '127.0.0.1') &&
     configured.startsWith('http://') &&
     !configured.startsWith('http://localhost') &&
     !configured.startsWith('http://127.0.0.1')
   ) {
     try {
       const parsed = new URL(configured);
-      return `http://${window.location.hostname}:${parsed.port || '4000'}`;
+      const basePath = parsed.pathname.replace(/\/+$/, '');
+      return `http://${hostname}:${parsed.port || '4000'}${basePath}`;
     } catch {
       return 'http://localhost:4000';
     }

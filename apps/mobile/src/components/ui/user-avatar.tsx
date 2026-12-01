@@ -37,8 +37,10 @@ export function UserAvatar({
   photoUrl?: string | null;
   size?: number;
 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [photoUrl, avatarId]);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => setPhotoFailed(false), [photoUrl]);
+  useEffect(() => setAvatarFailed(false), [avatarId]);
 
   const avatarSource =
     avatarId && avatarId in avatarImages ? avatarImages[avatarId as AvatarId] : null;
@@ -57,18 +59,18 @@ export function UserAvatar({
         },
       ]}>
       <View style={[styles.inner, { borderRadius: size / 2 }]}>
-        {photoUrl && !failed ? (
+        {photoUrl && !photoFailed ? (
           <Image
             source={{ uri: photoUrl }}
             style={styles.img}
-            onError={() => setFailed(true)}
+            onError={() => setPhotoFailed(true)}
             accessibilityLabel={`${displayName} photo`}
           />
-        ) : avatarSource && !failed ? (
+        ) : avatarSource && !avatarFailed ? (
           <Image
             source={avatarSource}
             style={styles.img}
-            onError={() => setFailed(true)}
+            onError={() => setAvatarFailed(true)}
             accessibilityLabel={`${displayName} avatar`}
           />
         ) : (

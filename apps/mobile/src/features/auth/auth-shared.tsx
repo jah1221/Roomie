@@ -58,9 +58,13 @@ export function AuthHeader({
     const after = title.slice(idx + highlightWord.length);
 
     return (
-      <View style={authStyles.headingRow}>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={title}
+        style={authStyles.headingRow}>
         {Boolean(before) && (
-          <Text accessibilityRole="header" style={[typography.title, authStyles.title, { color: colors.text }]}>
+          <Text style={[typography.title, authStyles.title, { color: colors.text }]}>
             {before}
           </Text>
         )}

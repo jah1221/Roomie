@@ -57,9 +57,13 @@ export function AppHeader({
     const after = title.slice(idx + highlightWord.length);
 
     return (
-      <View style={styles.highlightRow}>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={title}
+        style={styles.highlightRow}>
         {Boolean(before) && (
-          <Text accessibilityRole="header" style={[typography.title, styles.titleInline, { color: colors.text }]}>
+          <Text style={[typography.title, styles.titleInline, { color: colors.text }]}>
             {before}
           </Text>
         )}

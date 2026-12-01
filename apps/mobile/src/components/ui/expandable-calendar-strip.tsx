@@ -106,6 +106,7 @@ export function ExpandableCalendarStrip() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Previous month"
+              hitSlop={8}
               onPress={() => shiftMonth(-1)}
               style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}>
               <SymbolView
@@ -122,6 +123,7 @@ export function ExpandableCalendarStrip() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Next month"
+              hitSlop={8}
               onPress={() => shiftMonth(1)}
               style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}>
               <SymbolView
@@ -166,7 +168,11 @@ export function ExpandableCalendarStrip() {
                 key={day.key}
                 accessibilityRole="button"
                 accessibilityLabel={`${day.label} ${day.dateNum}`}
-                onPress={() => setSelectedDate(day.date)}
+                onPress={() => {
+                  setSelectedDate(day.date);
+                  setViewYear(day.date.getFullYear());
+                  setViewMonth(day.date.getMonth());
+                }}
                 style={[
                   styles.dayPill,
                   active ? [styles.dayPillActive, webYellowPillShadow] : styles.dayPillIdle,
@@ -211,6 +217,7 @@ export function ExpandableCalendarStrip() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${cell.date.toDateString()}`}
+                    hitSlop={6}
                     onPress={() => {
                       setSelectedDate(cell.date);
                       setViewYear(cell.date.getFullYear());

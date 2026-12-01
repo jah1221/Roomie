@@ -38,7 +38,22 @@ export interface AuthSessionResponse {
 const DEFAULT_API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 export function getApiBaseUrl(): string {
-  return DEFAULT_API_BASE_URL.replace(/\/+$/, '');
+  const configured = DEFAULT_API_BASE_URL.replace(/\/+$/, '');
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    configured.startsWith('http://') &&
+    !configured.startsWith('http://localhost') &&
+    !configured.startsWith('http://127.0.0.1')
+  ) {
+    try {
+      const parsed = new URL(configured);
+      return `http://${window.location.hostname}:${parsed.port || '4000'}`;
+    } catch {
+      return 'http://localhost:4000';
+    }
+  }
+  return configured;
 }
 
 async function requestJson<T>(

@@ -69,22 +69,15 @@ export function EmailSignInScreen() {
       <AuthHeader
         title="Your home starts here."
         highlightWord="home"
-        subtitle="Enter your email to sign in or create your Roomie account."
+        subtitle="Sign in or create your Roomie account with email."
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/onboarding'))}
       />
 
       <Card style={authStyles.form}>
         <View style={styles.fieldBlock}>
-          <View style={styles.labelRow}>
-            <View style={styles.mailSquircle}>
-              <SymbolView
-                name={{ ios: 'envelope.fill', android: 'mail', web: 'mail' }}
-                tintColor="#9A6B16"
-                size={16}
-              />
-            </View>
-            <Text style={[typography.label, { color: colors.text }]}>Email address</Text>
-          </View>
+          <Text style={[typography.label, styles.fieldLabel, { color: colors.text }]}>
+            Email address
+          </Text>
 
           <TextInput
             ref={input}
@@ -135,24 +128,10 @@ export function EmailSignInScreen() {
           disabled={busy}
           onPress={() => setRememberMe(!state.rememberMe)}
           style={styles.rememberRow}>
-          <View
-            style={[
-              styles.checkSquircle,
-              {
-                backgroundColor: state.rememberMe ? palette.yellow : '#EFEAE0',
-              },
-            ]}>
-            <SymbolView
-              name={{ ios: 'checkmark', android: 'check', web: 'check' }}
-              tintColor={state.rememberMe ? '#FFFFFF' : '#9B9488'}
-              size={14}
-            />
-          </View>
-
           <View style={styles.rememberText}>
             <Text style={[typography.label, { color: colors.text }]}>Remember me</Text>
             <Text style={[typography.caption, styles.rememberSub, { color: colors.textSecondary }]}>
-              Stay signed in on this device until you log out.
+              Stay signed in on this device
             </Text>
           </View>
 
@@ -176,20 +155,18 @@ export function EmailSignInScreen() {
           loading={busy}
           onPress={() => void submit()}
         />
-
-        <View style={styles.trustRow}>
-          <View style={styles.shieldCircle}>
-            <SymbolView
-              name={{ ios: 'checkmark.shield.fill', android: 'verified_user', web: 'verified_user' }}
-              tintColor="#9A6B16"
-              size={16}
-            />
-          </View>
-          <Text style={[typography.caption, styles.trustText, { color: colors.textSecondary }]}>
-            We&apos;ll send a 6-digit verification code. No password needed.
-          </Text>
-        </View>
       </Card>
+
+      <View style={styles.trustRow}>
+        <SymbolView
+          name={{ ios: 'checkmark.shield.fill', android: 'verified_user', web: 'verified_user' }}
+          tintColor="#9A6B16"
+          size={15}
+        />
+        <Text style={[typography.caption, styles.trustText, { color: colors.textSecondary }]}>
+          We&apos;ll send a 6-digit verification code. No password needed.
+        </Text>
+      </View>
 
       <DemoRequestError message={requestError} />
     </AppScreen>
@@ -198,26 +175,14 @@ export function EmailSignInScreen() {
 
 const styles = StyleSheet.create({
   fieldBlock: {
-    gap: spacing.sm,
+    gap: spacing.sm + 2,
   },
-  labelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  mailSquircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: '#FDF2D6',
-    borderWidth: 1,
-    borderColor: '#F5E4B6',
-    alignItems: 'center',
-    justifyContent: 'center',
+  fieldLabel: {
+    paddingLeft: 2,
   },
   input: {
     ...typography.body,
-    minHeight: layout.touchTarget + 2,
+    minHeight: layout.touchTarget + 4,
     borderWidth: 1.5,
     borderRadius: radii.control,
     paddingHorizontal: spacing.lg,
@@ -227,23 +192,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  checkSquircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingVertical: spacing.xs + 2,
   },
   rememberText: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   rememberSub: {
     fontWeight: '500',
-    lineHeight: 16,
+    lineHeight: 17,
   },
   toggleTrack: {
     width: 48,
@@ -273,20 +231,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
-    paddingTop: spacing.xs,
-  },
-  shieldCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#FDF2D6',
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.md,
   },
   trustText: {
-    flex: 1,
     fontWeight: '500',
-    lineHeight: 17,
+    lineHeight: 18,
+    textAlign: 'center',
   },
 });

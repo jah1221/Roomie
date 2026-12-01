@@ -1,30 +1,23 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppScreen, Card, EmptyState, SecondaryButton, StatusChip } from '@/components/ui';
+import {
+  AppHeader,
+  AppScreen,
+  Card,
+  EmptyState,
+  PrimaryButton,
+  SecondaryButton,
+  StatusChip,
+} from '@/components/ui';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import {
   type AppNotification,
   useNotifications,
 } from '@/features/notifications/notifications-context';
 import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
-
-const webPillShadow =
-  Platform.OS === 'web'
-    ? ({
-        boxShadow:
-          '0 6px 14px rgba(139, 115, 85, 0.08), inset 0 2px 3px rgba(255, 255, 255, 0.92)',
-      } as object)
-    : undefined;
 
 function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -41,17 +34,17 @@ function getNotifVisual(type: string) {
   switch (type) {
     case 'CHORE_REMINDER':
     case 'PLAN_REMINDER':
-      return { bg: '#FFF3C4', label: 'Reminder' };
+      return { bg: '#FCEBC2', text: '#8A5D0F', label: 'Reminder' };
     case 'PLAN_READY':
     case 'PLAN_ACTIVATED':
-      return { bg: palette.mint, label: 'Weekly Plan' };
+      return { bg: '#DCF5E8', text: '#166534', label: 'Weekly Plan' };
     case 'MEMBER_REMOVED':
     case 'MEMBER_LEFT':
-      return { bg: palette.peach, label: 'Unit Update' };
+      return { bg: '#FFE6DC', text: '#9A3412', label: 'Unit Update' };
     case 'JOIN_APPROVED':
-      return { bg: palette.lavender, label: 'New Member' };
+      return { bg: '#EFE6FC', text: '#5B21B6', label: 'New Member' };
     default:
-      return { bg: '#F4EFE6', label: 'Update' };
+      return { bg: '#F4EFE6', text: '#57534E', label: 'Update' };
   }
 }
 
@@ -61,7 +54,6 @@ export default function NotificationsScreen() {
   const {
     notifications,
     unreadCount,
-    loading,
     browserAlertsPermission,
     enableBrowserAlerts,
     refreshNotifications,
@@ -73,9 +65,11 @@ export default function NotificationsScreen() {
   const isManagerOnlyOwner =
     isHomeowner && (!household || (household.myRole === 'ADMIN' && !household.adminParticipatesInChores));
 
-  useEffect(() => {
-    void refreshNotifications();
-  }, [refreshNotifications]);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshNotifications();
+    }, [refreshNotifications]),
+  );
 
   const handleOpenNotification = (item: AppNotification) => {
     if (!item.readAt) {
@@ -131,80 +125,59 @@ export default function NotificationsScreen() {
 
   return (
     <AppScreen wide contentContainerStyle={styles.container}>
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(main)'))}
-          style={({ pressed }) => [styles.circleBtn, webPillShadow, pressed && styles.pressed]}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
-            tintColor={colors.text}
-            size={18}
-          />
-        </Pressable>
-
-        <View style={styles.flex}>
-          <Text style={[typography.title, { color: colors.text }]}>Notifications</Text>
-          <Text style={[typography.caption, { color: colors.textSecondary }]}>
-            {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}` : 'All caught up'}
-          </Text>
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Refresh notifications"
-          onPress={() => void refreshNotifications()}
-          style={({ pressed }) => [styles.circleBtn, webPillShadow, pressed && styles.pressed]}>
-          {loading ? (
-            <ActivityIndicator size="small" color={colors.text} />
-          ) : (
-            <SymbolView
-              name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
-              tintColor={colors.text}
-              size={18}
+      <AppHeader
+        title="Notifications"
+        highlightWord="Notifications"
+        subtitle={
+          unreadCount > 0
+            ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}`
+            : 'All caught up'
+        }
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/(main)'))}
+        rightAction={
+          unreadCount > 0 ? (
+            <SecondaryButton
+              label="Mark all read"
+              size="sm"
+              onPress={() => void markAllRead()}
             />
-          )}
-        </Pressable>
-      </View>
+          ) : undefined
+        }
+      />
 
       {/* Optional Browser / PWA OS Alerts Card */}
       {Platform.OS === 'web' && browserAlertsPermission === 'default' && (
         <Card variant="highlight" style={styles.alertsCard}>
-          <View style={styles.rowBetween}>
+          <View style={styles.alertsTopRow}>
+            <View style={styles.bellSquircle}>
+              <SymbolView
+                name={{ ios: 'bell.badge.fill', android: 'notifications_active', web: 'notifications_active' }}
+                tintColor="#9A6B16"
+                size={20}
+              />
+            </View>
             <View style={styles.flex}>
               <Text style={[typography.label, { color: colors.text }]}>
-                Enable Browser & PWA Alerts
+                Browser &amp; PWA Alerts
               </Text>
-              <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                Get instant device pop-up alerts for chore reminders, weekly plans, and swaps.
+              <Text style={[typography.caption, styles.alertsDesc, { color: colors.textSecondary }]}>
+                Get instant device pop-ups for reminders, weekly plans, and swaps.
               </Text>
             </View>
-            <SecondaryButton
-              label={enablingAlerts ? 'Enabling...' : 'Enable'}
-              size="sm"
-              onPress={() => void handleEnableBrowserAlerts()}
-              disabled={enablingAlerts}
-            />
           </View>
+          <PrimaryButton
+            label="Enable Alerts"
+            size="sm"
+            loading={enablingAlerts}
+            loadingLabel="Waiting for browser..."
+            onPress={() => void handleEnableBrowserAlerts()}
+          />
         </Card>
       )}
 
       {Platform.OS === 'web' && browserAlertsPermission === 'granted' && (
         <View style={styles.enabledRow}>
           <StatusChip label="Browser & PWA alerts enabled" tone="success" />
-        </View>
-      )}
-
-      {/* Action row */}
-      {unreadCount > 0 && (
-        <View style={styles.markAllRow}>
-          <SecondaryButton
-            label={`Mark all ${unreadCount} as read`}
-            size="sm"
-            onPress={() => void markAllRead()}
-          />
         </View>
       )}
 
@@ -225,14 +198,10 @@ export default function NotificationsScreen() {
                 accessibilityRole="button"
                 onPress={() => handleOpenNotification(item)}
                 style={({ pressed }) => [pressed && styles.pressed]}>
-                <Card
-                  style={[
-                    styles.notifCard,
-                    isUnread && styles.notifCardUnread,
-                  ]}>
+                <Card style={[styles.notifCard, isUnread && styles.notifCardUnread]}>
                   <View style={styles.notifHeader}>
                     <View style={[styles.typeBadge, { backgroundColor: visual.bg }]}>
-                      <Text style={[typography.caption, { color: palette.charcoal, fontWeight: '700' }]}>
+                      <Text style={[typography.caption, { color: visual.text, fontWeight: '700' }]}>
                         {visual.label}
                       </Text>
                     </View>
@@ -243,10 +212,12 @@ export default function NotificationsScreen() {
                       {isUnread && <View style={styles.unreadDot} />}
                     </View>
                   </View>
-                  <Text style={[typography.label, { color: colors.text }]}>{item.title}</Text>
-                  <Text style={[typography.body, { color: colors.textSecondary, fontSize: 14 }]}>
-                    {item.body}
-                  </Text>
+                  <View style={styles.notifCopy}>
+                    <Text style={[typography.label, { color: colors.text }]}>{item.title}</Text>
+                    <Text style={[typography.supporting, { color: colors.textSecondary, lineHeight: 20 }]}>
+                      {item.body}
+                    </Text>
+                  </View>
                 </Card>
               </Pressable>
             );
@@ -258,35 +229,40 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.md, paddingBottom: 40 },
-  flex: { flex: 1 },
-  topBar: {
+  container: { gap: spacing.xl, paddingBottom: 40 },
+  flex: { flex: 1, gap: 2 },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+  alertsCard: {
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xl,
+  },
+  alertsTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
-  circleBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
+  bellSquircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: '#FDF2D6',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: '#F5E3B3',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  alertsCard: { gap: spacing.sm },
-  rowBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+  alertsDesc: {
+    lineHeight: 18,
+    fontWeight: '500',
   },
   enabledRow: { flexDirection: 'row' },
-  markAllRow: { flexDirection: 'row', justifyContent: 'flex-end' },
-  list: { gap: spacing.sm },
-  notifCard: { gap: 6 },
+  list: { gap: spacing.md },
+  notifCard: {
+    gap: spacing.sm + 2,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.lg + 2,
+  },
   notifCardUnread: {
     borderWidth: 1.5,
     borderColor: palette.yellow,
@@ -298,8 +274,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
+  notifCopy: {
+    gap: 4,
+  },
   typeBadge: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 4,
     borderRadius: radii.pill,
   },

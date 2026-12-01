@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,7 +12,15 @@ import {
   View,
 } from 'react-native';
 
-import { AppScreen, Card, EmptyState, PrimaryButton, StatusChip } from '@/components/ui';
+import {
+  AppScreen,
+  Card,
+  EmptyState,
+  ExpandableCalendarStrip,
+  PrimaryButton,
+  StatusChip,
+  UserAvatar,
+} from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import { NotificationBellButton } from '@/features/notifications/notification-bell-button';
@@ -77,14 +85,18 @@ function buildCurrentWeekDays() {
 export default function OwnerUnitsScreen() {
   const { colors } = useRoomieTheme();
   const { state: authState } = useAuth();
-  const { managedUnits, evidences, loading, refreshWorkspace, selectHousehold } =
-    useRoomieWorkspace();
+  const { managedUnits, evidences, refreshWorkspace, selectHousehold } = useRoomieWorkspace();
   const [openingUnitId, setOpeningUnitId] = useState<string | null>(null);
   const [copiedUnitId, setCopiedUnitId] = useState<string | null>(null);
   const [openError, setOpenError] = useState('');
   const [filter, setFilter] = useState<UnitFilter>('ALL');
 
-  const weekDays = useMemo(() => buildCurrentWeekDays(), []);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshWorkspace();
+    }, [refreshWorkspace]),
+  );
+
   const displayName = authState.user?.displayName ?? 'Homeowner';
   const totalTenants = managedUnits.reduce((sum, u) => sum + u.activeMembersCount, 0);
 
@@ -128,11 +140,12 @@ export default function OwnerUnitsScreen() {
       {/* Greeting Top Bar */}
       <View style={styles.greetingBar}>
         <View style={styles.greetingLeft}>
-          <View style={[styles.avatarCircle, webPillShadow]}>
-            <Text style={[typography.label, { color: palette.charcoal }]}>
-              {getInitials(displayName)}
-            </Text>
-          </View>
+          <UserAvatar
+            displayName={displayName}
+            avatarId={authState.user?.avatarId}
+            avatarBg={authState.user?.avatarBg}
+            photoUrl={authState.user?.photoUrl}
+          />
           <View style={styles.flex}>
             <Text style={[typography.label, { color: colors.text }]} numberOfLines={1}>
               Hello {displayName}
@@ -144,41 +157,6 @@ export default function OwnerUnitsScreen() {
         </View>
 
         <View style={styles.topIconRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh units"
-            onPress={() => void refreshWorkspace()}
-            style={({ pressed }) => [
-              styles.circleIconBtn,
-              webPillShadow,
-              pressed && styles.pressed,
-            ]}>
-            {loading ? (
-              <ActivityIndicator size="small" color={colors.text} />
-            ) : (
-              <SymbolView
-                name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
-                tintColor={colors.text}
-                size={18}
-              />
-            )}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Photo evidences"
-            onPress={() => router.push('/(owner)/evidences')}
-            style={({ pressed }) => [
-              styles.circleIconBtn,
-              webPillShadow,
-              pressed && styles.pressed,
-            ]}>
-            <SymbolView
-              name={{ ios: 'photo.on.rectangle.angled', android: 'photo_library', web: 'photo_library' }}
-              tintColor={colors.text}
-              size={18}
-            />
-            {evidences.length > 0 && <View style={styles.notifDot} />}
-          </Pressable>
           <NotificationBellButton />
         </View>
       </View>
@@ -187,64 +165,44 @@ export default function OwnerUnitsScreen() {
         <Text style={[typography.supporting, { color: colors.error }]}>{openError}</Text>
       )}
 
-      {/* Hero Weekly Strip Card */}
+      {/* Hero Expandable Calendar Card */}
       <Card variant="highlight" style={styles.heroCard}>
-        <View style={styles.rowBetween}>
-          <View style={styles.flex}>
+        <View style={styles.heroHeader}>
+          <View style={styles.heroTitleRow}>
             <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
-              Check your units today
+              Check your{' '}
             </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
-              {totalTenants} active members • {evidences.length} photo proofs
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.weekRow}>
-          {weekDays.map((day) => (
-            <View
-              key={day.key}
-              style={[
-                styles.dayPill,
-                day.isToday ? [styles.dayPillActive, webYellowPillShadow] : styles.dayPillIdle,
-              ]}>
-              <View style={[styles.dateCircle, day.isToday && styles.dateCircleActive]}>
-                <Text
-                  style={[
-                    typography.caption,
-                    styles.tabular,
-                    { color: colors.text, fontWeight: day.isToday ? '800' : '600' },
-                  ]}>
-                  {day.dateNum}
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.dayLabel,
-                  { color: day.isToday ? palette.charcoal : colors.textSecondary },
-                ]}>
-                {day.label}
+            <View style={styles.highlightWrap}>
+              <View style={styles.highlightBar} />
+              <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
+                units
               </Text>
             </View>
-          ))}
+            <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
+              {' '}today
+            </Text>
+          </View>
+          <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+            {totalTenants} active member{totalTenants === 1 ? '' : 's'} • {evidences.length} photo{' '}
+            proof{evidences.length === 1 ? '' : 's'}
+          </Text>
         </View>
+
+        <ExpandableCalendarStrip />
       </Card>
 
-      {/* Filter Pills Row + Add Unit CTA */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}>
+      {/* Filter Pills Row */}
+      <View style={styles.filterRow}>
         {(
           [
             {
               key: 'ALL',
-              label: `All Units (${managedUnits.length})`,
+              label: `All (${managedUnits.length})`,
               icon: { ios: 'building.2.fill', android: 'apartment', web: 'apartment' },
             },
             {
               key: 'ACTIVE',
-              label: 'Active Plan',
+              label: 'Active',
               icon: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
             },
             {
@@ -267,9 +225,10 @@ export default function OwnerUnitsScreen() {
               <SymbolView
                 name={item.icon}
                 tintColor={active ? palette.charcoal : colors.textSecondary}
-                size={15}
+                size={14}
               />
               <Text
+                numberOfLines={1}
                 style={[
                   typography.caption,
                   { color: active ? palette.charcoal : colors.text, fontWeight: '700' },
@@ -279,21 +238,7 @@ export default function OwnerUnitsScreen() {
             </Pressable>
           );
         })}
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/household/create')}
-          style={[styles.filterPill, styles.addPill, webPillShadow]}>
-          <SymbolView
-            name={{ ios: 'plus', android: 'add', web: 'add' }}
-            tintColor="#8F6210"
-            size={15}
-          />
-          <Text style={[typography.caption, { color: '#8F6210', fontWeight: '700' }]}>
-            Add Unit
-          </Text>
-        </Pressable>
-      </ScrollView>
+      </View>
 
       {/* Unit Cards */}
       {filteredUnits.length === 0 ? (
@@ -462,12 +407,13 @@ export default function OwnerUnitsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
+  container: { gap: spacing.xl, paddingTop: spacing.xs },
   greetingBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
+    paddingVertical: 4,
   },
   greetingLeft: {
     flex: 1,
@@ -512,14 +458,40 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   heroCard: {
-    gap: spacing.md,
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xl,
     backgroundColor: '#FFFDF5',
     borderColor: '#F6E8BE',
+  },
+  heroHeader: {
+    gap: 4,
+  },
+  heroTitleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+  },
+  highlightWrap: {
+    position: 'relative',
+    justifyContent: 'flex-end',
+  },
+  highlightBar: {
+    position: 'absolute',
+    left: -3,
+    right: -3,
+    bottom: 2,
+    height: 8,
+    borderRadius: radii.pill,
+    backgroundColor: '#FBE08A',
   },
   heroTitle: {
     fontSize: 24,
     lineHeight: 30,
     letterSpacing: -0.4,
+  },
+  filterScroll: {
+    flexGrow: 0,
   },
   weekRow: {
     flexDirection: 'row',
@@ -563,11 +535,13 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   filterPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md + 2,
-    paddingVertical: spacing.sm + 1,
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm + 2,
     borderRadius: radii.pill,
     borderWidth: 1,
   },
@@ -584,7 +558,9 @@ const styles = StyleSheet.create({
     borderColor: '#F5E4B6',
   },
   unitCard: {
-    gap: spacing.md,
+    gap: spacing.md + 4,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xl,
     backgroundColor: '#FFFEFA',
   },
   unitTitleBlock: {

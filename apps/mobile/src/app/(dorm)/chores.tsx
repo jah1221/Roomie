@@ -69,6 +69,7 @@ export default function DormChoresScreen() {
     <AppScreen tabbed keyboardAvoiding contentContainerStyle={styles.container}>
       <AppHeader
         title="Shared Chores"
+        highlightWord="Chores"
         subtitle="Daily and weekly shared house cleaning — never personal laundry."
       />
 

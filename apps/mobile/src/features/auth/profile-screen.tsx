@@ -120,6 +120,7 @@ export function ProfileSetupScreen() {
         subtitle="What should your housemates call you?"
         onBack={handleEditEmail}
         backLabel="Switch email"
+        compact
       />
       <Card style={authStyles.form}>
         <ProfilePreview profile={profile} />

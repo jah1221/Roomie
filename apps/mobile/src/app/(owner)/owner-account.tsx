@@ -8,6 +8,7 @@ import {
   SecondaryButton,
   StatusChip,
   TextButton,
+  UserAvatar,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
@@ -24,14 +25,24 @@ export default function OwnerAccountScreen() {
     <AppScreen tabbed contentContainerStyle={styles.container}>
       <AppHeader
         title="Homeowner Account"
+        highlightWord="Account"
         subtitle={authState.user?.email ?? ''}
       />
 
       <Card style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={[typography.heading, { color: colors.text }]}>
-            {authState.user?.displayName ?? 'Homeowner'}
-          </Text>
+          <View style={styles.profileRow}>
+            <UserAvatar
+              displayName={authState.user?.displayName ?? 'Homeowner'}
+              avatarId={authState.user?.avatarId}
+              avatarBg={authState.user?.avatarBg}
+              photoUrl={authState.user?.photoUrl}
+              size={48}
+            />
+            <Text style={[typography.heading, { color: colors.text }]}>
+              {authState.user?.displayName ?? 'Homeowner'}
+            </Text>
+          </View>
           <StatusChip label={`${managedUnits.length} Unit${managedUnits.length === 1 ? '' : 's'}`} tone="warning" />
         </View>
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
@@ -76,8 +87,14 @@ export default function OwnerAccountScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
-  card: { gap: spacing.md, padding: spacing.xl },
+  container: { gap: spacing.xl },
+  card: { gap: spacing.md + 2, padding: spacing.xl },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    flex: 1,
+  },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',

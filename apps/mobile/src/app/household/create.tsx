@@ -3,20 +3,19 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  AppHeader,
   AppScreen,
   Card,
   PrimaryButton,
   SegmentedPills,
-  StatusChip,
   TextField,
 } from '@/components/ui';
+import { AuthHeader, authStyles } from '@/features/auth/auth-shared';
 import {
   MOBILE_CLEANING_PRESETS,
   useRoomieWorkspace,
 } from '@/features/household/household-context';
 import { RoomieApiError } from '@/services/api-client';
-import { radii, spacing, typography, useRoomieTheme } from '@/theme';
+import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function CreateHouseholdScreen() {
   const { colors } = useRoomieTheme();
@@ -65,11 +64,13 @@ export default function CreateHouseholdScreen() {
   };
 
   return (
-    <AppScreen keyboardAvoiding contentContainerStyle={styles.container}>
-      <AppHeader
+    <AppScreen keyboardAvoiding contentContainerStyle={authStyles.screen}>
+      <AuthHeader
         title="Create household"
-        subtitle="Set up your dorm and choose the shared cleaning chores."
-        onBack={() => router.back()}
+        highlightWord="household"
+        subtitle="Name your unit and pick the shared cleaning chores."
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/household'))}
+        compact
       />
 
       <Card style={styles.card}>
@@ -82,7 +83,7 @@ export default function CreateHouseholdScreen() {
           disabled={busy}
         />
 
-        <View style={[styles.roleSection, { borderColor: colors.border }]}>
+        <View style={[styles.section, { borderColor: colors.border }]}>
           <Text style={[typography.label, { color: colors.text }]}>
             Are you living inside this unit?
           </Text>
@@ -94,84 +95,182 @@ export default function CreateHouseholdScreen() {
             value={adminParticipates ? 'INSIDE' : 'OUTSIDE'}
             onChange={(val) => setAdminParticipates(val === 'INSIDE')}
           />
-          <Text style={[typography.supporting, { color: colors.textSecondary }]}>
+          <Text style={[typography.caption, styles.helperText, { color: colors.textSecondary }]}>
             {adminParticipates
-              ? 'You live inside, so you will be included in the shared cleaning rotation and fairness chart.'
-              : 'You manage the dorm, approve renters, and review chore completion without being assigned chores.'}
+              ? 'You will be included in the shared cleaning rotation and fairness chart.'
+              : 'Manage the unit, share the invite code, and monitor chore proofs without being assigned chores.'}
           </Text>
         </View>
+
+        <View style={[styles.section, { borderColor: colors.border }]}>
+          <View style={styles.choreHeader}>
+            <Text style={[typography.label, { color: colors.text }]}>
+              Shared cleaning chores
+            </Text>
+            <View style={styles.countBadge}>
+              <Text style={[typography.caption, styles.countBadgeText]}>
+                {selectedPresets.length} selected
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.presetGrid}>
+            {MOBILE_CLEANING_PRESETS.map((preset) => {
+              const selected = selectedPresets.includes(preset.key);
+              const isDaily = preset.recurrence === 'DAILY';
+              return (
+                <Pressable
+                  key={preset.key}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => togglePreset(preset.key)}
+                  style={({ pressed }) => [
+                    styles.presetTile,
+                    {
+                      borderColor: selected ? palette.yellow : '#E9E3D7',
+                      backgroundColor: selected ? '#FFFBF0' : '#FAF8F3',
+                    },
+                    pressed && styles.pressed,
+                  ]}>
+                  <View style={styles.tileTopRow}>
+                    <View
+                      style={[
+                        styles.freqBadge,
+                        isDaily ? styles.dailyBadge : styles.weeklyBadge,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.freqText,
+                          isDaily ? styles.dailyText : styles.weeklyText,
+                        ]}>
+                        {isDaily ? 'Daily' : 'Weekly'} • {preset.points}pt
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.checkDot,
+                        selected && styles.checkDotSelected,
+                      ]}>
+                      {selected && <Text style={styles.checkMark}>✓</Text>}
+                    </View>
+                  </View>
+
+                  <Text
+                    style={[typography.caption, styles.tileTitle, { color: colors.text }]}
+                    numberOfLines={2}>
+                    {preset.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <PrimaryButton
+          label="Create Dorm & Continue  →"
+          loading={busy}
+          loadingLabel="Creating dorm..."
+          onPress={() => void handleCreate()}
+        />
       </Card>
-
-      <Card style={styles.card}>
-        <Text style={[typography.heading, { color: colors.text }]}>
-          Shared house cleaning chores
-        </Text>
-        <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-          Tap the daily and weekly shared chores you want Roomie to divide fairly.
-        </Text>
-
-        {MOBILE_CLEANING_PRESETS.map((preset) => {
-          const selected = selectedPresets.includes(preset.key);
-          return (
-            <Pressable
-              key={preset.key}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: selected }}
-              onPress={() => togglePreset(preset.key)}
-              style={[
-                styles.presetRow,
-                {
-                  borderColor: selected ? colors.primary : colors.border,
-                  backgroundColor: selected ? colors.page : colors.card,
-                },
-              ]}>
-              <View style={styles.presetInfo}>
-                <Text style={[typography.label, { color: colors.text }]}>{preset.title}</Text>
-                <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-                  {preset.description}
-                </Text>
-              </View>
-              <View style={styles.presetMeta}>
-                <StatusChip
-                  label={preset.recurrence === 'DAILY' ? 'Daily' : 'Weekly'}
-                  tone={preset.recurrence === 'DAILY' ? 'info' : 'success'}
-                />
-                <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                  {preset.points} pt{preset.points > 1 ? 's' : ''}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </Card>
-
-      <PrimaryButton
-        label="Create Dorm & Continue"
-        loading={busy}
-        loadingLabel="Creating dorm..."
-        onPress={() => void handleCreate()}
-      />
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.xl },
-  card: { gap: spacing.md },
-  roleSection: {
-    gap: spacing.sm,
-    paddingTop: spacing.md,
+  card: {
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xl + 2,
+  },
+  section: {
+    gap: spacing.sm + 2,
+    paddingTop: spacing.md + 2,
     borderTopWidth: 1,
   },
-  presetRow: {
+  helperText: {
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  choreHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.control,
-    borderWidth: 2,
+    gap: spacing.sm,
   },
-  presetInfo: { flex: 1, gap: spacing.xs },
-  presetMeta: { alignItems: 'flex-end', gap: spacing.xs },
+  countBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: '#FCEBC2',
+  },
+  countBadgeText: {
+    color: '#8A5D0F',
+    fontWeight: '700',
+  },
+  presetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  presetTile: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    gap: 8,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
+  tileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  freqBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+  },
+  dailyBadge: {
+    backgroundColor: '#EFE6FC',
+  },
+  weeklyBadge: {
+    backgroundColor: '#DCF5E8',
+  },
+  freqText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  dailyText: {
+    color: '#5B21B6',
+  },
+  weeklyText: {
+    color: '#166534',
+  },
+  checkDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#D6CFC0',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkDotSelected: {
+    borderColor: palette.yellow,
+    backgroundColor: palette.yellow,
+  },
+  checkMark: {
+    color: palette.charcoal,
+    fontSize: 11,
+    fontWeight: '800',
+    lineHeight: 13,
+  },
+  tileTitle: {
+    fontWeight: '700',
+    lineHeight: 17,
+  },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
 });

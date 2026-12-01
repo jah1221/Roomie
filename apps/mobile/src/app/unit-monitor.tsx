@@ -577,7 +577,7 @@ export default function UnitMonitorScreen() {
 
 const styles = StyleSheet.create({
   centerLoading: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  container: { gap: spacing.lg },
+  container: { gap: spacing.xl, paddingTop: spacing.xs },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -668,7 +668,7 @@ const styles = StyleSheet.create({
     color: palette.charcoal,
   },
   inviteCode: { letterSpacing: 2 },
-  card: { gap: spacing.md },
+  card: { gap: spacing.md + 2, padding: spacing.xl },
   flex: { flex: 1, gap: 2 },
   rowBetween: {
     flexDirection: 'row',

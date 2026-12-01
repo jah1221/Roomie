@@ -106,9 +106,11 @@ export function VerificationScreen() {
     <AppScreen keyboardAvoiding contentContainerStyle={authStyles.screen}>
       <AuthHeader
         title="Check your email"
+        highlightWord="email"
         subtitle={`Enter the 6-digit code sent to ${state.pendingEmail}.`}
         onBack={handleEdit}
         backLabel="Edit email"
+        compact
       />
       <Card style={authStyles.form}>
         <OtpInput

@@ -107,6 +107,7 @@ export default function DormMembersScreen() {
     <AppScreen tabbed wide contentContainerStyle={styles.container}>
       <AppHeader
         title="Household"
+        highlightWord="Household"
         subtitle={`${household.name} • ${activeCount}/10 active members`}
       />
 

@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import {
@@ -8,7 +9,6 @@ import {
   Card,
   EmptyState,
   PhotoLightboxModal,
-  SecondaryButton,
   SegmentedPills,
   StatusChip,
 } from '@/components/ui';
@@ -18,10 +18,16 @@ import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 export default function OwnerEvidencesScreen() {
   const { colors } = useRoomieTheme();
   const { width } = useWindowDimensions();
-  const { managedUnits, evidences, loading, refreshWorkspace } = useRoomieWorkspace();
+  const { managedUnits, evidences, refreshWorkspace } = useRoomieWorkspace();
   const [selectedUnitId, setSelectedUnitId] = useState<string>('ALL');
   const [lightbox, setLightbox] = useState<{ uri: string; title: string; subtitle: string } | null>(
     null,
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshWorkspace();
+    }, [refreshWorkspace]),
   );
 
   const isWideGrid = width >= 680;
@@ -38,16 +44,8 @@ export default function OwnerEvidencesScreen() {
     <AppScreen tabbed wide contentContainerStyle={styles.container}>
       <AppHeader
         title="Photo Evidences"
+        highlightWord="Evidences"
         subtitle="Review completed shared cleaning proofs across all your dorm units."
-        rightAction={
-          <SecondaryButton
-            label="Refresh"
-            size="sm"
-            loading={loading}
-            loadingLabel="..."
-            onPress={() => void refreshWorkspace()}
-          />
-        }
       />
 
       {managedUnits.length > 1 && (

@@ -2,7 +2,6 @@ import { Redirect, router } from 'expo-router';
 import { StyleSheet, Text } from 'react-native';
 
 import {
-  AppHeader,
   AppScreen,
   Card,
   PrimaryButton,
@@ -10,8 +9,9 @@ import {
   StatusChip,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { AuthHeader, authStyles } from '@/features/auth/auth-shared';
 import { useRoomieWorkspace } from '@/features/household/household-context';
-import { spacing, typography, useRoomieTheme } from '@/theme';
+import { typography, useRoomieTheme } from '@/theme';
 
 export default function PendingApprovalScreen() {
   const { colors } = useRoomieTheme();
@@ -22,15 +22,17 @@ export default function PendingApprovalScreen() {
   if (household.membershipStatus === 'ACTIVE') return <Redirect href="/(dorm)/home" />;
 
   return (
-    <AppScreen contentContainerStyle={styles.container}>
-      <AppHeader
+    <AppScreen contentContainerStyle={authStyles.screen}>
+      <AuthHeader
         title="Waiting for approval"
+        highlightWord="approval"
         subtitle={`Your request to join ${household.name} has been sent to the homeowner.`}
+        compact
       />
 
-      <Card style={styles.card}>
+      <Card style={authStyles.form}>
         <StatusChip label="Pending Homeowner Approval" tone="warning" />
-        <Text style={[typography.body, { color: colors.textSecondary }]}>
+        <Text style={[typography.supporting, { color: colors.textSecondary, lineHeight: 20 }]}>
           For privacy, dorm chores and roommate availability stay hidden until the homeowner
           approves your membership.
         </Text>
@@ -41,7 +43,7 @@ export default function PendingApprovalScreen() {
           onPress={() => void refreshWorkspace()}
         />
         <SecondaryButton
-          label="Log Out"
+          label="Switch Account"
           onPress={() => {
             void logout().then(() => router.replace('/'));
           }}
@@ -50,8 +52,3 @@ export default function PendingApprovalScreen() {
     </AppScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { gap: spacing.xl },
-  card: { gap: spacing.md },
-});

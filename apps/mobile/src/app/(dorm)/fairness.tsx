@@ -59,6 +59,7 @@ export default function DormFairnessScreen() {
     <AppScreen tabbed wide contentContainerStyle={styles.container}>
       <AppHeader
         title="Fairness & Plan"
+        highlightWord="Fairness"
         subtitle="4-week rolling effort balance and unanimous schedule approval."
       />
 
@@ -164,9 +165,16 @@ export default function DormFairnessScreen() {
       <Card style={styles.card}>
         <View style={styles.rowBetween}>
           <Text style={[typography.heading, { color: colors.text }]}>Reassignment Requests</Text>
-          <Text style={[typography.caption, { color: colors.textSecondary }]}>
-            {household.reassignmentRequests.length}
-          </Text>
+          {household.reassignmentRequests.filter((r) => r.status === 'PENDING').length > 0 ? (
+            <StatusChip
+              label={`${household.reassignmentRequests.filter((r) => r.status === 'PENDING').length} pending`}
+              tone="warning"
+            />
+          ) : (
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              {household.reassignmentRequests.length}
+            </Text>
+          )}
         </View>
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
           A reassigned chore must be approved by the receiving roommate before it moves to them.
@@ -246,7 +254,7 @@ export default function DormFairnessScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
+  container: { gap: spacing.xl },
   card: { gap: spacing.md, padding: spacing.xl },
   flex: { flex: 1 },
   rowBetween: {

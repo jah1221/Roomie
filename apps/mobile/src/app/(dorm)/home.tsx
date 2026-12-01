@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,12 +17,14 @@ import {
   AppScreen,
   Card,
   EmptyState,
+  ExpandableCalendarStrip,
   PhotoLightboxModal,
   PrimaryButton,
   SecondaryButton,
   SegmentedPills,
   StatusChip,
   TextButton,
+  UserAvatar,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { selectLocalPhoto, takeLocalPhoto } from '@/features/auth/local-photo-picker';
@@ -97,13 +99,18 @@ export default function DormHomeScreen() {
   const { state: authState } = useAuth();
   const {
     household,
-    loading,
     refreshWorkspace,
     markAssignmentDone,
     getReassignCandidates,
     deferAssignmentToDate,
     requestReassignment,
   } = useRoomieWorkspace();
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshWorkspace();
+    }, [refreshWorkspace]),
+  );
   const [filter, setFilter] = useState<ChoreFilter>('ALL');
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState('');
@@ -115,8 +122,6 @@ export default function DormHomeScreen() {
   const [lightbox, setLightbox] = useState<{ uri: string; title: string; subtitle: string } | null>(
     null,
   );
-
-  const weekDays = useMemo(() => buildCurrentWeekDays(), []);
 
   if (!household) return null;
 
@@ -261,11 +266,12 @@ export default function DormHomeScreen() {
               />
             </Pressable>
           ) : (
-            <View style={[styles.avatarCircle, webPillShadow]}>
-              <Text style={[typography.label, { color: palette.charcoal }]}>
-                {getInitials(displayName)}
-              </Text>
-            </View>
+            <UserAvatar
+              displayName={displayName}
+              avatarId={authState.user?.avatarId}
+              avatarBg={authState.user?.avatarBg}
+              photoUrl={authState.user?.photoUrl}
+            />
           )}
           <View style={styles.flex}>
             <Text style={[typography.label, { color: colors.text }]} numberOfLines={1}>
@@ -279,70 +285,33 @@ export default function DormHomeScreen() {
         </View>
 
         <View style={styles.topIconRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh chores"
-            onPress={() => void refreshWorkspace()}
-            style={({ pressed }) => [
-              styles.circleIconBtn,
-              webPillShadow,
-              pressed && styles.pressed,
-            ]}>
-            {loading ? (
-              <ActivityIndicator size="small" color={colors.text} />
-            ) : (
-              <SymbolView
-                name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
-                tintColor={colors.text}
-                size={18}
-              />
-            )}
-          </Pressable>
           <NotificationBellButton />
         </View>
       </View>
 
-      {/* Hero Weekly Strip Card */}
+      {/* Hero Expandable Calendar Card */}
       <Card variant="highlight" style={styles.heroCard}>
-        <View style={styles.rowBetween}>
-          <View style={styles.flex}>
+        <View style={styles.heroHeader}>
+          <View style={styles.heroTitleRow}>
             <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
-              Check your schedule today
+              Check your{' '}
             </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
-              {completedCount} of {totalCount} shared chores done ({progressPct}%)
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.weekRow}>
-          {weekDays.map((day) => (
-            <View
-              key={day.key}
-              style={[
-                styles.dayPill,
-                day.isToday ? [styles.dayPillActive, webYellowPillShadow] : styles.dayPillIdle,
-              ]}>
-              <View style={styles.dateCircle}>
-                <Text
-                  style={[
-                    typography.caption,
-                    styles.tabular,
-                    { color: colors.text, fontWeight: day.isToday ? '800' : '600' },
-                  ]}>
-                  {day.dateNum}
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.dayLabel,
-                  { color: day.isToday ? palette.charcoal : colors.textSecondary },
-                ]}>
-                {day.label}
+            <View style={styles.highlightWrap}>
+              <View style={styles.highlightBar} />
+              <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
+                schedule
               </Text>
             </View>
-          ))}
+            <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
+              {' '}today
+            </Text>
+          </View>
+          <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+            {completedCount} of {totalCount} shared chores done ({progressPct}%)
+          </Text>
         </View>
+
+        <ExpandableCalendarStrip />
 
         {household.planStatus === 'PENDING_APPROVAL' && (
           <View style={styles.pendingRow}>
@@ -358,16 +327,13 @@ export default function DormHomeScreen() {
         )}
       </Card>
 
-      {/* Horizontal Filter Pills */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}>
+      {/* Equal-Width Filter Pills */}
+      <View style={styles.filterRow}>
         {(
           [
             {
               key: 'ALL',
-              label: `All Chores (${totalCount})`,
+              label: `All (${totalCount})`,
               icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
             },
             {
@@ -377,7 +343,7 @@ export default function DormHomeScreen() {
             },
             {
               key: 'COMPLETED',
-              label: `Completed (${completedCount})`,
+              label: `Done (${completedCount})`,
               icon: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
             },
           ] as const
@@ -397,9 +363,10 @@ export default function DormHomeScreen() {
               <SymbolView
                 name={item.icon}
                 tintColor={active ? palette.charcoal : colors.textSecondary}
-                size={15}
+                size={14}
               />
               <Text
+                numberOfLines={1}
                 style={[
                   typography.caption,
                   { color: active ? palette.charcoal : colors.text, fontWeight: '700' },
@@ -409,7 +376,7 @@ export default function DormHomeScreen() {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
 
       {Boolean(statusNotice) && (
         <Card variant="subtle" style={styles.noticeCard}>
@@ -679,7 +646,7 @@ export default function DormHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
+  container: { gap: spacing.xl, paddingTop: spacing.xs },
   greetingBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -729,9 +696,32 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   heroCard: {
-    gap: spacing.md,
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xl,
     backgroundColor: '#FFFDF5',
     borderColor: '#F6E8BE',
+  },
+  heroHeader: {
+    gap: 4,
+  },
+  heroTitleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+  },
+  highlightWrap: {
+    position: 'relative',
+    justifyContent: 'flex-end',
+  },
+  highlightBar: {
+    position: 'absolute',
+    left: -3,
+    right: -3,
+    bottom: 2,
+    height: 8,
+    borderRadius: radii.pill,
+    backgroundColor: '#FBE08A',
   },
   heroTitle: {
     fontSize: 24,
@@ -786,11 +776,13 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   filterPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md + 2,
-    paddingVertical: spacing.sm + 1,
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm + 2,
     borderRadius: radii.pill,
     borderWidth: 1,
   },

@@ -17,7 +17,7 @@ import {
   type MobileExceptionReason,
   useRoomieWorkspace,
 } from '@/features/household/household-context';
-import { palette, spacing, typography, useRoomieTheme } from '@/theme';
+import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 const EXCEPTION_OPTIONS = [
   { value: 'EXAM_WEEK', label: 'Exam Week' },
@@ -114,6 +114,7 @@ export default function DormScheduleScreen() {
       contentContainerStyle={[styles.container, compact && styles.compactContainer]}>
       <AppHeader
         title="My Schedule"
+        highlightWord="Schedule"
         subtitle="Upload or snap your class schedule for AI analysis, or mark busy/away dates. Class details stay private."
       />
 
@@ -261,7 +262,9 @@ export default function DormScheduleScreen() {
             return (
               <View key={day.dayOfWeek} style={[styles.daySection, { borderColor: colors.border }]}>
                 <View style={styles.rowBetween}>
-                  <Text style={[typography.label, { color: colors.text }]}>{day.name}</Text>
+                  <View style={styles.dayBadge}>
+                    <Text style={[typography.caption, styles.dayBadgeText]}>{day.name}</Text>
+                  </View>
                   <StatusChip
                     label={dayBlocks.length === 0 ? 'Free' : `${dayBlocks.length} class${dayBlocks.length > 1 ? 'es' : ''}`}
                     tone={dayBlocks.length === 0 ? 'success' : 'info'}
@@ -418,7 +421,17 @@ export default function DormScheduleScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
+  container: { gap: spacing.xl },
+  dayBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: '#FCEBC2',
+  },
+  dayBadgeText: {
+    color: '#7D560F',
+    fontWeight: '800',
+  },
   compactContainer: { gap: spacing.md },
   card: { gap: spacing.md, padding: spacing.xl },
   compactCard: { padding: spacing.lg },

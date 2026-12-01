@@ -22,12 +22,14 @@ export function AuthHeader({
   subtitle,
   onBack,
   backLabel = 'Back',
+  compact = false,
 }: {
   title: string;
   highlightWord?: string;
   subtitle: string;
   onBack?: () => void;
   backLabel?: string;
+  compact?: boolean;
 }) {
   const { colors } = useRoomieTheme();
 
@@ -94,31 +96,35 @@ export function AuthHeader({
         </Pressable>
       )}
 
-      <View style={authStyles.heading}>
-        <Image
-          source={ROOMIE_WORDMARK}
-          style={authStyles.wordmark}
-          contentFit="contain"
-          accessibilityLabel="ROOMIE"
-        />
+      <View style={[authStyles.heading, compact && authStyles.compactHeading]}>
+        {!compact && (
+          <>
+            <Image
+              source={ROOMIE_WORDMARK}
+              style={authStyles.wordmark}
+              contentFit="contain"
+              accessibilityLabel="ROOMIE"
+            />
 
-        <View style={authStyles.heroStage}>
-          <View style={authStyles.heroHalo} />
-          <Image
-            source={ROOMIE_HERO_SCENE}
-            style={authStyles.heroImage}
-            contentFit="contain"
-            accessibilityLabel="Roomie 3D clay house"
-          />
-        </View>
+            <View style={authStyles.heroStage}>
+              <View style={authStyles.heroHalo} />
+              <Image
+                source={ROOMIE_HERO_SCENE}
+                style={authStyles.heroImage}
+                contentFit="contain"
+                accessibilityLabel="Roomie 3D clay house"
+              />
+            </View>
+          </>
+        )}
 
         {renderTitle()}
 
         <Text
           style={[
             typography.supporting,
-            authStyles.subtitle,
             authStyles.center,
+            authStyles.subtitle,
             { color: colors.textSecondary },
           ]}>
           {subtitle}
@@ -170,10 +176,10 @@ export function DemoRequestError({ message }: { message: string }) {
 }
 
 export const authStyles = StyleSheet.create({
-  screen: { maxWidth: 420, gap: spacing.lg, paddingBottom: spacing.xl },
-  group: { gap: spacing.sm },
-  form: { gap: spacing.lg },
-  header: { gap: spacing.sm },
+  screen: { maxWidth: 420, gap: spacing.xl + 4, paddingTop: spacing.xs, paddingBottom: spacing.xl + 8 },
+  group: { gap: spacing.md },
+  form: { gap: spacing.lg + 4, paddingHorizontal: spacing.xl, paddingVertical: spacing.xl + 4 },
+  header: { gap: spacing.md + 2 },
   backPill: {
     alignSelf: 'flex-start',
     paddingHorizontal: spacing.md + 2,
@@ -190,34 +196,36 @@ export const authStyles = StyleSheet.create({
     fontWeight: '700',
   },
   wordmark: {
-    width: 170,
-    height: 44,
-    marginBottom: spacing.xs,
+    width: 162,
+    height: 42,
+    marginBottom: spacing.sm,
   },
-  heading: { alignItems: 'center', gap: spacing.xs + 2 },
+  heading: { alignItems: 'center', gap: spacing.sm + 2 },
+  compactHeading: { marginTop: spacing.md + 4 },
   heroStage: {
-    width: 152,
-    height: 152,
+    width: 146,
+    height: 146,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs,
+    marginVertical: spacing.xs + 2,
   },
   heroHalo: {
     position: 'absolute',
-    width: 132,
-    height: 132,
-    borderRadius: 66,
+    width: 126,
+    height: 126,
+    borderRadius: 63,
     backgroundColor: '#F9EFDA',
   },
   heroImage: {
-    width: 148,
-    height: 148,
+    width: 142,
+    height: 142,
   },
   headingRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'center',
+    marginTop: spacing.xs,
   },
   highlightWrap: {
     position: 'relative',
@@ -239,9 +247,9 @@ export const authStyles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   subtitle: {
-    maxWidth: 300,
-    lineHeight: 20,
-    marginTop: 2,
+    maxWidth: 280,
+    lineHeight: 21,
+    marginTop: spacing.xs,
   },
   center: { textAlign: 'center', maxWidth: '100%' },
   notice: { alignItems: 'center', gap: spacing.sm },

@@ -8,3 +8,5 @@ export { EmptyState, type EmptyStateProps } from './empty-state';
 export { RoomieMark } from './roomie-mark';
 export { SegmentedPills, type SegmentedPillOption, type SegmentedPillsProps } from './segmented-pills';
 export { PhotoLightboxModal, type PhotoLightboxProps } from './photo-lightbox-modal';
+export { UserAvatar } from './user-avatar';
+export { ExpandableCalendarStrip } from './expandable-calendar-strip';

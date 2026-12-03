@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View }
 import {
   AppScreen,
   Card,
+  ChoreIconBadge,
   EmptyState,
   PhotoLightboxModal,
   PrimaryButton,
@@ -65,6 +66,8 @@ export default function UnitMonitorScreen() {
   const [remindBusy, setRemindBusy] = useState(false);
   const [choreBusy, setChoreBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [showMembers, setShowMembers] = useState(false);
+  const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [notice, setNotice] = useState('');
   const [showAddChore, setShowAddChore] = useState(false);
@@ -283,8 +286,34 @@ export default function UnitMonitorScreen() {
 
         {/* Side-by-side Members & Invite Code Pills */}
         <View style={styles.pillGrid}>
-          <View style={[styles.infoPillCard, webPillShadow]}>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>Tenants Ready</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={showMembers ? 'Hide unit members' : 'View unit members'}
+            onPress={() => setShowMembers((prev) => !prev)}
+            style={({ pressed }) => [
+              styles.infoPillCard,
+              showMembers && styles.infoPillCardActive,
+              webPillShadow,
+              pressed && styles.pressed,
+            ]}>
+            <View style={styles.pillHeaderRow}>
+              <Text
+                style={[
+                  typography.caption,
+                  { color: showMembers ? '#7A5400' : colors.textSecondary, fontWeight: showMembers ? '700' : '500' },
+                ]}>
+                Tenants Ready
+              </Text>
+              <SymbolView
+                name={
+                  showMembers
+                    ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' }
+                    : { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }
+                }
+                tintColor={showMembers ? '#7A5400' : colors.textSecondary}
+                size={15}
+              />
+            </View>
             <View style={styles.pillValueRow}>
               <View style={styles.avatarStack}>
                 {tenants.slice(0, 3).map((t, idx) => (
@@ -305,7 +334,7 @@ export default function UnitMonitorScreen() {
                 {readyTenantsCount}/{tenants.length}
               </Text>
             </View>
-          </View>
+          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -337,6 +366,72 @@ export default function UnitMonitorScreen() {
           </Pressable>
         </View>
 
+        {showMembers && (
+          <View style={[styles.membersDrawer, webPillShadow]}>
+            <View style={styles.rowBetween}>
+              <Text style={[typography.label, { color: colors.text }]}>Unit Members</Text>
+              <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
+                {readyTenantsCount}/{tenants.length} schedules ready
+              </Text>
+            </View>
+            {household.members.map((member, idx) => (
+              <View
+                key={member.id}
+                style={[
+                  styles.memberRow,
+                  { borderColor: '#F3EEE2' },
+                  idx === 0 && { borderTopWidth: 1, marginTop: 4 },
+                ]}>
+                <View style={styles.memberIdentity}>
+                  <View
+                    style={[
+                      styles.memberAvatar,
+                      { backgroundColor: AVATAR_SWATCHES[idx % AVATAR_SWATCHES.length] },
+                    ]}>
+                    <Text style={[typography.caption, { color: palette.charcoal }]}>
+                      {getInitials(member.name)}
+                    </Text>
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={[typography.label, { color: colors.text }]}>{member.name}</Text>
+                    <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+                      {member.role === 'ADMIN'
+                        ? member.participatesInChores
+                          ? 'Homeowner (Shares Chores)'
+                          : 'Homeowner (Monitor Only)'
+                        : `Tenant • ${member.fourWeekCompletedPoints} pts`}
+                    </Text>
+                  </View>
+                </View>
+                {member.role === 'ADMIN' ? (
+                  <StatusChip label="Owner" tone="warning" />
+                ) : (
+                  <View style={styles.memberActions}>
+                    <StatusChip
+                      label={member.hasSubmittedAvailability ? 'Schedule Ready' : 'Waiting'}
+                      tone={member.hasSubmittedAvailability ? 'success' : 'neutral'}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${member.name}`}
+                      disabled={removingId === member.id}
+                      onPress={() => handleRemoveTenant(member.id, member.name)}
+                      style={({ pressed }) => [
+                        styles.removePill,
+                        pressed && styles.pressed,
+                        removingId === member.id && { opacity: 0.5 },
+                      ]}>
+                      <Text style={styles.removePillText}>
+                        {removingId === member.id ? '...' : 'Remove'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
+
         <View style={styles.actionRow}>
           <PrimaryButton
             label={
@@ -364,65 +459,6 @@ export default function UnitMonitorScreen() {
         )}
       </Card>
 
-      {/* Members List */}
-      <Card style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={[typography.heading, { color: colors.text }]}>Members</Text>
-          <Text style={[typography.caption, { color: colors.textSecondary }]}>
-            {readyTenantsCount}/{tenants.length} schedules ready
-          </Text>
-        </View>
-        {household.members.map((member, idx) => (
-          <View key={member.id} style={[styles.memberRow, { borderColor: colors.border }]}>
-            <View style={styles.memberIdentity}>
-              <View
-                style={[
-                  styles.memberAvatar,
-                  { backgroundColor: AVATAR_SWATCHES[idx % AVATAR_SWATCHES.length] },
-                ]}>
-                <Text style={[typography.caption, { color: palette.charcoal }]}>
-                  {getInitials(member.name)}
-                </Text>
-              </View>
-              <View style={styles.flex}>
-                <Text style={[typography.label, { color: colors.text }]}>{member.name}</Text>
-                <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
-                  {member.role === 'ADMIN'
-                    ? member.participatesInChores
-                      ? 'Homeowner (Shares Chores)'
-                      : 'Homeowner (Monitor Only)'
-                    : `Tenant • ${member.fourWeekCompletedPoints} pts`}
-                </Text>
-              </View>
-            </View>
-            {member.role === 'ADMIN' ? (
-              <StatusChip label="Owner" tone="warning" />
-            ) : (
-              <View style={styles.memberActions}>
-                <StatusChip
-                  label={member.hasSubmittedAvailability ? 'Schedule Ready' : 'Waiting'}
-                  tone={member.hasSubmittedAvailability ? 'success' : 'neutral'}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${member.name}`}
-                  disabled={removingId === member.id}
-                  onPress={() => handleRemoveTenant(member.id, member.name)}
-                  style={({ pressed }) => [
-                    styles.removePill,
-                    pressed && styles.pressed,
-                    removingId === member.id && { opacity: 0.5 },
-                  ]}>
-                  <Text style={styles.removePillText}>
-                    {removingId === member.id ? '...' : 'Remove'}
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        ))}
-      </Card>
-
       {/* Cleaning Progress & Proofs */}
       <Card style={styles.card}>
         <View style={styles.rowBetween}>
@@ -448,60 +484,203 @@ export default function UnitMonitorScreen() {
             description="Tap Create Weekly Plan above after tenants join and add their schedules."
           />
         ) : (
-          household.assignments.map((assignment) => {
-            const isCompleted = assignment.status === 'COMPLETED';
-            const isUnresolved = assignment.status === 'UNRESOLVED';
+          (() => {
+            const groups: Array<{
+              key: string;
+              label: string;
+              isUnassigned: boolean;
+              swatch: string;
+              items: typeof household.assignments;
+            }> = [];
+
+            const unassignedItems = household.assignments.filter(
+              (a) => a.status === 'UNRESOLVED' || !a.assignedMemberId,
+            );
+            if (unassignedItems.length > 0) {
+              groups.push({
+                key: '__UNASSIGNED__',
+                label: 'Unassigned / Unresolved',
+                isUnassigned: true,
+                swatch: '#FCEBC2',
+                items: unassignedItems,
+              });
+            }
+
+            tenants.forEach((tenant, idx) => {
+              const items = household.assignments.filter(
+                (a) => a.assignedMemberId === tenant.id && a.status !== 'UNRESOLVED',
+              );
+              if (items.length > 0) {
+                groups.push({
+                  key: tenant.id,
+                  label: tenant.name,
+                  isUnassigned: false,
+                  swatch: AVATAR_SWATCHES[idx % AVATAR_SWATCHES.length],
+                  items,
+                });
+              }
+            });
+
             return (
-              <View
-                key={assignment.id}
-                style={[styles.assignmentRow, { borderColor: colors.border }]}>
-                <View style={styles.rowBetween}>
-                  <Text style={[typography.label, styles.flex, { color: colors.text }]}>
-                    {assignment.choreTitle}
-                  </Text>
-                  <StatusChip
-                    label={
-                      isCompleted
-                        ? 'Done'
-                        : isUnresolved
-                          ? 'Unresolved'
-                          : assignment.status === 'ASSIGNED'
-                            ? 'Assigned'
-                            : 'Pending'
-                    }
-                    tone={isCompleted ? 'success' : isUnresolved ? 'warning' : 'info'}
-                  />
-                </View>
-                <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-                  {isUnresolved || !assignment.assignedMemberId
-                    ? `Unassigned • Due ${assignment.dueLabel}`
-                    : `Assigned to ${memberName(assignment.assignedMemberId)} • Due ${assignment.dueLabel}`}
-                </Text>
-                {assignment.proofPhotoUri && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Zoom photo proof for ${assignment.choreTitle}`}
-                    onPress={() =>
-                      setLightbox({
-                        uri: assignment.proofPhotoUri!,
-                        title: assignment.choreTitle,
-                        subtitle: `${memberName(assignment.assignedMemberId)} • Due ${assignment.dueLabel}`,
-                      })
-                    }>
-                    <Image
-                      source={{ uri: assignment.proofPhotoUri }}
-                      style={styles.proofImage}
-                      contentFit="cover"
-                      accessibilityLabel={`Photo proof for ${assignment.choreTitle}`}
-                    />
-                    <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                      Tap photo to inspect full screen
-                    </Text>
-                  </Pressable>
-                )}
+              <View style={styles.accordionList}>
+                {groups.map((group) => {
+                  const isOpen = expandedGroupKey === group.key;
+                  const groupDone = group.items.filter((a) => a.status === 'COMPLETED').length;
+                  const groupProofs = group.items.filter((a) => Boolean(a.proofPhotoUri)).length;
+
+                  return (
+                    <View
+                      key={group.key}
+                      style={[
+                        styles.accordionCard,
+                        { borderColor: isOpen ? palette.yellow : colors.border },
+                      ]}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: isOpen }}
+                        onPress={() => setExpandedGroupKey(isOpen ? null : group.key)}
+                        style={({ pressed }) => [
+                          styles.accordionHeader,
+                          pressed && styles.pressed,
+                        ]}>
+                        <View style={styles.memberIdentity}>
+                          <View style={[styles.memberAvatar, { backgroundColor: group.swatch }]}>
+                            <Text style={[typography.caption, { color: palette.charcoal }]}>
+                              {group.isUnassigned ? '!' : getInitials(group.label)}
+                            </Text>
+                          </View>
+                          <View style={styles.flex}>
+                            <Text style={[typography.label, { color: colors.text }]}>
+                              {group.label}
+                            </Text>
+                            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                              {group.isUnassigned
+                                ? `${group.items.length} chore${group.items.length === 1 ? '' : 's'} need reassignment`
+                                : `${groupDone}/${group.items.length} done${groupProofs > 0 ? ` • ${groupProofs} proof${groupProofs === 1 ? '' : 's'}` : ''}`}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={styles.accordionRight}>
+                          <StatusChip
+                            label={
+                              group.isUnassigned
+                                ? `${group.items.length} Unresolved`
+                                : `${groupDone}/${group.items.length}`
+                            }
+                            tone={
+                              group.isUnassigned
+                                ? 'warning'
+                                : groupDone === group.items.length
+                                  ? 'success'
+                                  : 'neutral'
+                            }
+                          />
+                          <SymbolView
+                            name={
+                              isOpen
+                                ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' }
+                                : { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }
+                            }
+                            tintColor={colors.textSecondary}
+                            size={16}
+                          />
+                        </View>
+                      </Pressable>
+
+                      {isOpen && (
+                        <View style={styles.accordionBody}>
+                          {(() => {
+                            const byDay = new Map<string, typeof group.items>();
+                            for (const item of group.items) {
+                              const list = byDay.get(item.dueLabel) ?? [];
+                              list.push(item);
+                              byDay.set(item.dueLabel, list);
+                            }
+                            return Array.from(byDay.entries()).map(([dayLabel, dayItems]) => (
+                              <View
+                                key={dayLabel}
+                                style={[styles.dayGroupBlock, { borderColor: colors.border }]}>
+                                <View style={styles.dayGroupPill}>
+                                  <Text style={[typography.caption, styles.dayGroupPillText]}>
+                                    {dayLabel}
+                                  </Text>
+                                </View>
+                                {dayItems.map((assignment) => {
+                                  const isCompleted = assignment.status === 'COMPLETED';
+                                  const isUnresolved = assignment.status === 'UNRESOLVED';
+                                  return (
+                                    <View key={assignment.id} style={styles.dayChoreItem}>
+                                      <View style={styles.rowBetween}>
+                                        <View style={styles.choreRowLeft}>
+                                          <ChoreIconBadge title={assignment.choreTitle} size="sm" />
+                                          <Text
+                                            style={[
+                                              typography.label,
+                                              styles.flex,
+                                              { color: colors.text },
+                                            ]}>
+                                            {assignment.choreTitle}
+                                          </Text>
+                                        </View>
+                                        <StatusChip
+                                          label={
+                                            isCompleted
+                                              ? 'Done'
+                                              : isUnresolved
+                                                ? 'Unresolved'
+                                                : assignment.status === 'ASSIGNED'
+                                                  ? 'Assigned'
+                                                  : 'Pending'
+                                          }
+                                          tone={
+                                            isCompleted
+                                              ? 'success'
+                                              : isUnresolved
+                                                ? 'warning'
+                                                : 'info'
+                                          }
+                                        />
+                                      </View>
+                                      {assignment.proofPhotoUri && (
+                                        <Pressable
+                                          accessibilityRole="button"
+                                          accessibilityLabel={`Zoom photo proof for ${assignment.choreTitle}`}
+                                          onPress={() =>
+                                            setLightbox({
+                                              uri: assignment.proofPhotoUri!,
+                                              title: assignment.choreTitle,
+                                              subtitle: `${group.label} • ${assignment.dueLabel}`,
+                                            })
+                                          }>
+                                          <Image
+                                            source={{ uri: assignment.proofPhotoUri }}
+                                            style={styles.proofImage}
+                                            contentFit="cover"
+                                            accessibilityLabel={`Photo proof for ${assignment.choreTitle}`}
+                                          />
+                                          <Text
+                                            style={[
+                                              typography.caption,
+                                              { color: colors.textSecondary, marginTop: 4 },
+                                            ]}>
+                                            Tap photo to inspect full screen
+                                          </Text>
+                                        </Pressable>
+                                      )}
+                                    </View>
+                                  );
+                                })}
+                              </View>
+                            ));
+                          })()}
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
               </View>
             );
-          })
+          })()
         )}
       </Card>
 
@@ -520,12 +699,15 @@ export default function UnitMonitorScreen() {
 
         {household.chores.map((chore) => (
           <View key={chore.id} style={[styles.memberRow, { borderColor: colors.border }]}>
-            <View style={styles.flex}>
-              <Text style={[typography.label, { color: colors.text }]}>{chore.title}</Text>
-              <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                {chore.recurrence === 'DAILY' ? 'Daily' : 'Weekly'} • {chore.points} pt
-                {chore.points > 1 ? 's' : ''}
-              </Text>
+            <View style={styles.choreRowLeft}>
+              <ChoreIconBadge title={chore.title} size="md" />
+              <View style={styles.flex}>
+                <Text style={[typography.label, { color: colors.text }]}>{chore.title}</Text>
+                <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                  {chore.recurrence === 'DAILY' ? 'Daily' : 'Weekly'} • {chore.points} pt
+                  {chore.points > 1 ? 's' : ''}
+                </Text>
+              </View>
             </View>
           </View>
         ))}
@@ -644,6 +826,26 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 2,
     gap: 6,
   },
+  infoPillCardActive: {
+    backgroundColor: '#FFF7D6',
+    borderColor: '#E8B830',
+  },
+  pillHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  membersDrawer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#F3E3B3',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
+    gap: 4,
+  },
   pillValueRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -691,6 +893,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  choreRowLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
   memberActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -718,8 +926,53 @@ const styles = StyleSheet.create({
   },
   assignmentRow: {
     gap: spacing.xs,
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm + 2,
     borderTopWidth: 1,
+  },
+  accordionList: {
+    gap: spacing.sm,
+  },
+  accordionCard: {
+    borderWidth: 1.5,
+    borderRadius: 18,
+    backgroundColor: '#FFFDF8',
+    padding: 12,
+    gap: spacing.sm,
+  },
+  accordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  accordionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  accordionBody: {
+    gap: spacing.sm,
+    paddingTop: 2,
+  },
+  dayGroupBlock: {
+    gap: spacing.sm,
+    paddingTop: spacing.sm + 2,
+    borderTopWidth: 1,
+  },
+  dayGroupPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: '#FCEBC2',
+  },
+  dayGroupPillText: {
+    color: '#7D560F',
+    fontWeight: '800',
+  },
+  dayChoreItem: {
+    gap: spacing.xs,
+    paddingLeft: 4,
   },
   barTrack: { height: 10, borderRadius: radii.pill, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radii.pill, backgroundColor: palette.yellow },

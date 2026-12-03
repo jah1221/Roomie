@@ -10,3 +10,4 @@ export { SegmentedPills, type SegmentedPillOption, type SegmentedPillsProps } fr
 export { PhotoLightboxModal, type PhotoLightboxProps } from './photo-lightbox-modal';
 export { UserAvatar } from './user-avatar';
 export { ExpandableCalendarStrip } from './expandable-calendar-strip';
+export { ChoreIconBadge, type ChoreIconBadgeProps } from './chore-icon-badge';

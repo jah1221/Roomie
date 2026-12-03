@@ -5,6 +5,7 @@ import {
   AppHeader,
   AppScreen,
   Card,
+  ChoreIconBadge,
   PrimaryButton,
   SecondaryButton,
   SegmentedPills,
@@ -77,21 +78,26 @@ export default function DormChoresScreen() {
 
       {visibleChores.map((chore) => (
         <Card key={chore.id} style={styles.card}>
-          <View style={styles.rowBetween}>
-            <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
-              {chore.title}
-            </Text>
-            <StatusChip
-              label={chore.recurrence === 'DAILY' ? 'Daily' : 'Weekly'}
-              tone={chore.recurrence === 'DAILY' ? 'info' : 'success'}
-            />
+          <View style={styles.choreHeaderRow}>
+            <ChoreIconBadge title={chore.title} size="md" />
+            <View style={styles.flex}>
+              <View style={styles.rowBetween}>
+                <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
+                  {chore.title}
+                </Text>
+                <StatusChip
+                  label={chore.recurrence === 'DAILY' ? 'Daily' : 'Weekly'}
+                  tone={chore.recurrence === 'DAILY' ? 'info' : 'success'}
+                />
+              </View>
+              <Text style={[typography.supporting, { color: colors.textSecondary, marginTop: 2 }]}>
+                {chore.description}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+                {chore.effort} effort • {chore.points} pt{chore.points > 1 ? 's' : ''}
+              </Text>
+            </View>
           </View>
-          <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-            {chore.description}
-          </Text>
-          <Text style={[typography.caption, { color: colors.textSecondary }]}>
-            {chore.effort} effort • {chore.points} pt{chore.points > 1 ? 's' : ''}
-          </Text>
         </Card>
       ))}
 
@@ -151,6 +157,11 @@ export default function DormChoresScreen() {
 const styles = StyleSheet.create({
   container: { gap: spacing.lg },
   card: { gap: spacing.sm, padding: spacing.xl },
+  choreHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
   flex: { flex: 1 },
   rowBetween: {
     flexDirection: 'row',

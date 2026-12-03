@@ -117,6 +117,18 @@ export function generateWeeklyPlan(input: GenerateWeeklyPlanInput): GenerateWeek
 
   // Track remaining free intervals per (memberId, isoDate) so chores don't double-book slots
   const remainingFree = new Map<string, TimeInterval[] | null>();
+  const dailyCountByMemberDate = new Map<string, number>();
+  const getDailyCount = (memberId: string, isoDate: string) =>
+    dailyCountByMemberDate.get(`${memberId}::${isoDate}`) ?? 0;
+  const recordDailyAssignment = (memberId: string, isoDate: string) => {
+    const key = `${memberId}::${isoDate}`;
+    dailyCountByMemberDate.set(key, (dailyCountByMemberDate.get(key) ?? 0) + 1);
+  };
+  const getFreeMinutes = (member: EngineMember, isoDate: string, dayOfWeek: number) => {
+    const intervals = getFree(member, isoDate, dayOfWeek);
+    if (!intervals) return 0;
+    return intervals.reduce((sum, iv) => sum + Math.max(0, iv.endMinute - iv.startMinute), 0);
+  };
   const getFree = (member: EngineMember, isoDate: string, dayOfWeek: number) => {
     const key = `${member.memberId}::${isoDate}`;
     if (!remainingFree.has(key)) {
@@ -226,6 +238,7 @@ export function generateWeeklyPlan(input: GenerateWeeklyPlanInput): GenerateWeek
 
       if (target && slot) {
         bookSlot(target.memberId, dueDate, slot);
+        recordDailyAssignment(target.memberId, dueDate);
         plannedPointsByMember[target.memberId] += chore.effortPoints;
         assignments.push({
           choreId: chore.choreId,
@@ -284,6 +297,7 @@ export function generateWeeklyPlan(input: GenerateWeeklyPlanInput): GenerateWeek
 
       if (target && slot) {
         bookSlot(target.memberId, dueDate, slot);
+        recordDailyAssignment(target.memberId, dueDate);
         plannedPointsByMember[target.memberId] += chore.effortPoints;
         updatedRotationCursors[chore.choreId] = (cursor + 1) % order.length;
         assignments.push({
@@ -380,11 +394,24 @@ export function generateWeeklyPlan(input: GenerateWeeklyPlanInput): GenerateWeek
     availableCandidates.sort((a, b) => {
       const fa = fairnessById.get(a.member.memberId)!;
       const fb = fairnessById.get(b.member.memberId)!;
+      const dayCountA = getDailyCount(a.member.memberId, dueDate);
+      const dayCountB = getDailyCount(b.member.memberId, dueDate);
+
+      // Avoid stacking multiple chores on one student on the same day when fairness is close
+      if (dayCountA !== dayCountB && Math.abs(fa.fairnessDelta - fb.fairnessDelta) <= 2) {
+        return dayCountA - dayCountB;
+      }
       if (fa.fairnessDelta !== fb.fairnessDelta) {
         return fa.fairnessDelta - fb.fairnessDelta;
       }
       if (fa.plannedWeekPoints !== fb.plannedWeekPoints) {
         return fa.plannedWeekPoints - fb.plannedWeekPoints;
+      }
+      // Prefer the roommate with more free time (lighter class load) on that day
+      const freeA = getFreeMinutes(a.member, dueDate, dayOfWeek);
+      const freeB = getFreeMinutes(b.member, dueDate, dayOfWeek);
+      if (freeA !== freeB) {
+        return freeB - freeA;
       }
       if (fa.previous3WeeksCompleted !== fb.previous3WeeksCompleted) {
         return fa.previous3WeeksCompleted - fb.previous3WeeksCompleted;
@@ -394,6 +421,7 @@ export function generateWeeklyPlan(input: GenerateWeeklyPlanInput): GenerateWeek
 
     const winner = availableCandidates[0];
     bookSlot(winner.member.memberId, dueDate, winner.slot);
+    recordDailyAssignment(winner.member.memberId, dueDate);
     plannedPointsByMember[winner.member.memberId] += chore.effortPoints;
 
     assignments.push({

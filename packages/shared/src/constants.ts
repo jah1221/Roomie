@@ -63,7 +63,7 @@ export const SHARED_CLEANING_PRESETS: readonly SharedCleaningPreset[] = [
     effortPoints: EFFORT_POINTS.LIGHT,
     estimatedMinutes: 15,
     recurrenceType: 'DAILY',
-    defaultWeekdays: [0, 1, 2, 3, 4, 5, 6],
+    defaultWeekdays: [0, 1, 3, 5],
     defaultAssignmentMode: 'ADAPTIVE',
   },
   {
@@ -84,8 +84,8 @@ export const SHARED_CLEANING_PRESETS: readonly SharedCleaningPreset[] = [
     effortLevel: 'LIGHT',
     effortPoints: EFFORT_POINTS.LIGHT,
     estimatedMinutes: 15,
-    recurrenceType: 'DAILY',
-    defaultWeekdays: [0, 1, 2, 3, 4, 5, 6],
+    recurrenceType: 'WEEKLY',
+    defaultWeekdays: [2, 5],
     defaultAssignmentMode: 'ADAPTIVE',
   },
   {

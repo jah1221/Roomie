@@ -73,7 +73,13 @@ function buildMonthGrid(year: number, month: number, todayKey: string) {
   });
 }
 
-export function ExpandableCalendarStrip() {
+export function ExpandableCalendarStrip({
+  markedDates,
+  onSelectDate,
+}: {
+  markedDates?: Record<string, 'pending' | 'done'>;
+  onSelectDate?: (dateKey: string) => void;
+} = {}) {
   const { colors } = useRoomieTheme();
   const today = useMemo(() => new Date(), []);
   const todayKey = useMemo(() => toDateKey(today), [today]);
@@ -82,6 +88,13 @@ export function ExpandableCalendarStrip() {
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
+
+  const handlePickDate = (d: Date) => {
+    setSelectedDate(d);
+    setViewYear(d.getFullYear());
+    setViewMonth(d.getMonth());
+    onSelectDate?.(toDateKey(d));
+  };
 
   const selectedKey = toDateKey(selectedDate);
   const weekDays = useMemo(() => buildWeekForDate(selectedDate, todayKey), [selectedDate, todayKey]);
@@ -163,16 +176,13 @@ export function ExpandableCalendarStrip() {
         <View style={styles.weekRow}>
           {weekDays.map((day) => {
             const active = day.key === selectedKey;
+            const marker = markedDates?.[day.key];
             return (
               <Pressable
                 key={day.key}
                 accessibilityRole="button"
                 accessibilityLabel={`${day.label} ${day.dateNum}`}
-                onPress={() => {
-                  setSelectedDate(day.date);
-                  setViewYear(day.date.getFullYear());
-                  setViewMonth(day.date.getMonth());
-                }}
+                onPress={() => handlePickDate(day.date)}
                 style={[
                   styles.dayPill,
                   active ? [styles.dayPillActive, webYellowPillShadow] : styles.dayPillIdle,
@@ -194,6 +204,18 @@ export function ExpandableCalendarStrip() {
                   ]}>
                   {day.label}
                 </Text>
+                <View
+                  style={[
+                    styles.markerDot,
+                    marker === 'done'
+                      ? styles.markerDone
+                      : marker === 'pending'
+                        ? active
+                          ? styles.markerPendingActive
+                          : styles.markerPending
+                        : styles.markerHidden,
+                  ]}
+                />
               </Pressable>
             );
           })}
@@ -212,17 +234,14 @@ export function ExpandableCalendarStrip() {
           <View style={styles.monthGrid}>
             {monthCells.map((cell) => {
               const isSelected = cell.key === selectedKey;
+              const marker = markedDates?.[cell.key];
               return (
                 <View key={cell.key} style={styles.monthCell}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${cell.date.toDateString()}`}
                     hitSlop={6}
-                    onPress={() => {
-                      setSelectedDate(cell.date);
-                      setViewYear(cell.date.getFullYear());
-                      setViewMonth(cell.date.getMonth());
-                    }}
+                    onPress={() => handlePickDate(cell.date)}
                     style={[
                       styles.monthDayBtn,
                       isSelected && [styles.monthDaySelected, webYellowPillShadow],
@@ -243,6 +262,18 @@ export function ExpandableCalendarStrip() {
                       ]}>
                       {cell.dateNum}
                     </Text>
+                    <View
+                      style={[
+                        styles.monthDot,
+                        marker === 'done'
+                          ? styles.markerDone
+                          : marker === 'pending'
+                            ? isSelected
+                              ? styles.markerPendingActive
+                              : styles.markerPending
+                            : styles.markerHidden,
+                      ]}
+                    />
                   </Pressable>
                 </View>
               );
@@ -364,6 +395,29 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: palette.yellow,
     backgroundColor: '#FFF9E6',
+  },
+  markerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  monthDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginTop: 1,
+  },
+  markerPending: {
+    backgroundColor: '#E65A4F',
+  },
+  markerPendingActive: {
+    backgroundColor: palette.charcoal,
+  },
+  markerDone: {
+    backgroundColor: '#16A34A',
+  },
+  markerHidden: {
+    backgroundColor: 'transparent',
   },
   tabular: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.78, transform: [{ scale: 0.96 }] },

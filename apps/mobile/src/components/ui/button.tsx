@@ -115,6 +115,7 @@ function Button({
       ]}>
       {loading && <ActivityIndicator size="small" color={foreground} accessible={false} />}
       <Text
+        numberOfLines={size === 'sm' ? 1 : undefined}
         style={[
           size === 'sm' ? styles.labelSm : styles.label,
           { color: foreground },

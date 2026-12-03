@@ -85,14 +85,19 @@ export default function DormFairnessScreen() {
           Silence never counts as consent.
         </Text>
 
-        {household.planStatus === 'NONE' && (
-          <PrimaryButton
-            label="Generate Weekly Plan"
-            loading={busyAction === 'generate'}
-            loadingLabel="Generating..."
-            onPress={() => void runAction('generate', generateWeeklyPlan, 'Weekly plan generated!')}
-          />
-        )}
+        {household.planStatus === 'NONE' &&
+          (household.myRole === 'ADMIN' ? (
+            <PrimaryButton
+              label="Generate Weekly Plan"
+              loading={busyAction === 'generate'}
+              loadingLabel="Generating..."
+              onPress={() => void runAction('generate', generateWeeklyPlan, 'Weekly plan generated!')}
+            />
+          ) : (
+            <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
+              Waiting for your homeowner to generate this week&apos;s chore plan. Make sure your class schedule is uploaded!
+            </Text>
+          ))}
 
         {household.planStatus === 'PENDING_APPROVAL' && (
           <View style={styles.actions}>

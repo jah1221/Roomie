@@ -14,6 +14,7 @@ import {
 import {
   AppScreen,
   Card,
+  ChoreIconBadge,
   EmptyState,
   ExpandableCalendarStrip,
   PhotoLightboxModal,
@@ -110,6 +111,10 @@ export default function DormHomeScreen() {
     }, [refreshWorkspace]),
   );
   const [filter, setFilter] = useState<ChoreFilter>('ALL');
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState('');
   const [reassignOpenId, setReassignOpenId] = useState<string | null>(null);
@@ -127,11 +132,35 @@ export default function DormHomeScreen() {
   const memberName = (memberId: string | null) =>
     memberId ? (household.members.find((m) => m.id === memberId)?.name ?? 'Roommate') : 'Unassigned';
 
-  const totalCount = household.assignments.length;
-  const completedCount = household.assignments.filter((a) => a.status === 'COMPLETED').length;
+  const isOwnerView = household.myRole === 'ADMIN';
+  // Build calendar due markers for this tenant's own assigned chores
+  const myAssignments = household.assignments.filter(
+    (a) => a.assignedMemberId === household.myMemberId,
+  );
+  // Tenants only see their own assigned chores (plus any unresolved heavy chores needing deferral)
+  const scopedAssignments = isOwnerView
+    ? household.assignments
+    : household.assignments.filter(
+        (a) => a.assignedMemberId === household.myMemberId || a.status === 'UNRESOLVED',
+      );
+
+  const totalCount = scopedAssignments.length;
+  const completedCount = scopedAssignments.filter((a) => a.status === 'COMPLETED').length;
   const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-  const filteredAssignments = household.assignments.filter((a) => {
+  const calendarMarkedDates: Record<string, 'pending' | 'done'> = {};
+  for (const a of myAssignments) {
+    if (!a.dueDate) continue;
+    const isDone = a.status === 'COMPLETED';
+    if (!calendarMarkedDates[a.dueDate]) {
+      calendarMarkedDates[a.dueDate] = isDone ? 'done' : 'pending';
+    } else if (!isDone) {
+      calendarMarkedDates[a.dueDate] = 'pending';
+    }
+  }
+  const myChoresOnSelectedDate = myAssignments.filter((a) => a.dueDate === selectedDateKey);
+
+  const filteredAssignments = scopedAssignments.filter((a) => {
     if (filter === 'PENDING') return a.status !== 'COMPLETED';
     if (filter === 'COMPLETED') return a.status === 'COMPLETED';
     return true;
@@ -305,11 +334,50 @@ export default function DormHomeScreen() {
             </Text>
           </View>
           <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
-            {completedCount} of {totalCount} shared chores done ({progressPct}%)
+            {completedCount} of {totalCount} {isOwnerView ? 'shared' : 'assigned'} chores done (
+            {progressPct}%)
           </Text>
         </View>
 
-        <ExpandableCalendarStrip />
+        <ExpandableCalendarStrip
+          markedDates={calendarMarkedDates}
+          onSelectDate={setSelectedDateKey}
+        />
+
+        <View style={styles.dueSummaryBox}>
+          <Text style={[typography.caption, styles.dueSummaryTitle, { color: colors.text }]}>
+            Your cleaning due on {myChoresOnSelectedDate[0]?.dueLabel ?? selectedDateKey}
+          </Text>
+          {myChoresOnSelectedDate.length === 0 ? (
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              No cleaning chores assigned to you on this day.
+            </Text>
+          ) : (
+            myChoresOnSelectedDate.map((a) => (
+              <View key={a.id} style={styles.dueSummaryRow}>
+                <View
+                  style={[
+                    styles.dueBullet,
+                    { backgroundColor: a.status === 'COMPLETED' ? '#16A34A' : '#E65A4F' },
+                  ]}
+                />
+                <Text style={[typography.caption, styles.flex, { color: colors.text, fontWeight: '600' }]}>
+                  {a.choreTitle}
+                </Text>
+                <Text
+                  style={[
+                    typography.caption,
+                    {
+                      color: a.status === 'COMPLETED' ? '#166534' : '#9A3412',
+                      fontWeight: '700',
+                    },
+                  ]}>
+                  {a.status === 'COMPLETED' ? 'Done' : 'Due'}
+                </Text>
+              </View>
+            ))
+          )}
+        </View>
 
         {household.planStatus === 'PENDING_APPROVAL' && (
           <View style={styles.pendingRow}>
@@ -387,14 +455,14 @@ export default function DormHomeScreen() {
       {filteredAssignments.length === 0 ? (
         <EmptyState
           title={
-            household.assignments.length === 0
+            scopedAssignments.length === 0
               ? 'No chores scheduled yet'
               : filter === 'COMPLETED'
                 ? 'No completed chores yet'
                 : 'All caught up!'
           }
           description={
-            household.assignments.length === 0
+            scopedAssignments.length === 0
               ? "Upload your class schedule in the Schedule tab so your homeowner can create this week's fair plan."
               : filter === 'COMPLETED'
                 ? 'Chores you finish this week will appear here along with their proof photos.'
@@ -431,15 +499,18 @@ export default function DormHomeScreen() {
                 </Text>
               </View>
 
-              <View style={styles.titleBlock}>
-                <Text style={[typography.heading, styles.choreTitle, { color: colors.text }]}>
-                  {assignment.choreTitle}
-                </Text>
-                <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
-                  {isUnresolved
-                    ? assignment.conflictReason ?? `Everyone is busy on ${assignment.dueLabel}`
-                    : `Assigned to ${memberName(assignment.assignedMemberId)}`}
-                </Text>
+              <View style={styles.choreTitleRow}>
+                <ChoreIconBadge title={assignment.choreTitle} size="md" />
+                <View style={[styles.titleBlock, styles.flex]}>
+                  <Text style={[typography.heading, styles.choreTitle, { color: colors.text }]}>
+                    {assignment.choreTitle}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+                    {isUnresolved
+                      ? assignment.conflictReason ?? `Everyone is busy on ${assignment.dueLabel}`
+                      : `Assigned to ${memberName(assignment.assignedMemberId)}`}
+                  </Text>
+                </View>
               </View>
 
               <View style={styles.metaPillRow}>
@@ -758,6 +829,29 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
+  dueSummaryBox: {
+    backgroundColor: '#FFF7E0',
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: '#F3E3B3',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    gap: 6,
+  },
+  dueSummaryTitle: {
+    color: '#7A5400',
+    fontWeight: '700',
+  },
+  dueSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  dueBullet: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
   pendingRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -797,6 +891,11 @@ const styles = StyleSheet.create({
   },
   card: { gap: spacing.sm + 2, backgroundColor: '#FFFEFA' },
   conflictCard: { backgroundColor: '#FFF5F0', borderColor: palette.peach },
+  choreTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
   titleBlock: { gap: 2 },
   choreTitle: { fontSize: 20, lineHeight: 26, letterSpacing: -0.2 },
   metaPillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

@@ -1,12 +1,17 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
-import { roomieApi, type ApiUser } from '@/services/api-client';
+import { AppState, Platform } from 'react-native';
+import { roomieApi, RoomieApiError, type ApiUser, type AuthSessionResponse } from '@/services/api-client';
 import { clearRefreshToken, loadRefreshToken, saveRefreshToken } from './token-storage';
+
+let initialRestorePromise: Promise<AuthSessionResponse | null> | null = null;
 
 export interface AuthState {
   accessToken: string | null;
@@ -32,6 +37,7 @@ interface AuthContextValue {
     photoUrl?: string | null;
   }) => Promise<ApiUser>;
   editEmail: () => void;
+  refreshAccessToken: () => Promise<string | null>;
   logout: () => Promise<void>;
 }
 
@@ -50,19 +56,61 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<AuthState>(initialState);
+  const refreshInFlightRef = useRef<Promise<string | null> | null>(null);
+  const lastRefreshedAtRef = useRef<number>(0);
 
-  // Auto-restore remembered session on app launch
+  const refreshAccessToken = useCallback(async (): Promise<string | null> => {
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+    const tokenToUse = state.refreshToken ?? (await loadRefreshToken());
+    if (!tokenToUse) return null;
+
+    const promise = (async () => {
+      try {
+        const refreshed = await roomieApi.refreshSession(tokenToUse);
+        if (state.rememberMe) {
+          await saveRefreshToken(refreshed.refreshToken);
+        }
+        lastRefreshedAtRef.current = Date.now();
+        setState((prev) => ({
+          ...prev,
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken,
+          user: refreshed.user,
+        }));
+        return refreshed.accessToken;
+      } catch {
+        return null;
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = promise;
+    return promise;
+  }, [state.refreshToken, state.rememberMe]);
+
+  // Auto-restore remembered session on app launch (deduplicated against StrictMode double-mount)
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const storedRefresh = await loadRefreshToken();
-        if (!storedRefresh) {
+        if (!initialRestorePromise) {
+          initialRestorePromise = (async () => {
+            const storedRefresh = await loadRefreshToken();
+            if (!storedRefresh) return null;
+            const refreshed = await roomieApi.refreshSession(storedRefresh);
+            await saveRefreshToken(refreshed.refreshToken);
+            return refreshed;
+          })();
+        }
+        const refreshed = await initialRestorePromise;
+        if (!refreshed) {
           if (active) setState((prev) => ({ ...prev, hydrating: false }));
           return;
         }
-        const refreshed = await roomieApi.refreshSession(storedRefresh);
-        await saveRefreshToken(refreshed.refreshToken);
+        lastRefreshedAtRef.current = Date.now();
         if (active) {
           setState((prev) => ({
             ...prev,
@@ -73,9 +121,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
             hydrating: false,
           }));
         }
-      } catch {
-        await clearRefreshToken();
+      } catch (err) {
+        if (err instanceof RoomieApiError && err.status === 401) {
+          await clearRefreshToken();
+        }
         if (active) setState((prev) => ({ ...prev, hydrating: false }));
+      } finally {
+        // Clear module cache after settling so future sign-outs/re-mounts start fresh
+        setTimeout(() => {
+          initialRestorePromise = null;
+        }, 1000);
       }
     })();
     return () => {
@@ -83,35 +138,47 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  // Proactively refresh access token before the 15-minute TTL expires
+  // Keep refresh token in sync across browser tabs
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'roomie_refresh_token') return;
+      if (event.newValue) {
+        setState((prev) => ({ ...prev, refreshToken: event.newValue }));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Proactively refresh access token before the 15-minute TTL expires (and on tab/app resume)
   useEffect(() => {
     if (!state.accessToken || !state.refreshToken) return;
-    let cancelled = false;
     const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          const refreshed = await roomieApi.refreshSession(state.refreshToken!);
-          if (state.rememberMe) {
-            await saveRefreshToken(refreshed.refreshToken);
-          }
-          if (!cancelled) {
-            setState((prev) => ({
-              ...prev,
-              accessToken: refreshed.accessToken,
-              refreshToken: refreshed.refreshToken,
-              user: refreshed.user,
-            }));
-          }
-        } catch {
-          // Keep current state until explicit sign-out or next retry
-        }
-      })();
+      void refreshAccessToken();
     }, 12 * 60 * 1000);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
+
+    const refreshIfStale = () => {
+      if (Date.now() - lastRefreshedAtRef.current >= 10 * 60 * 1000) {
+        void refreshAccessToken();
+      }
     };
-  }, [state.accessToken, state.refreshToken, state.rememberMe]);
+
+    const appSub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') refreshIfStale();
+    });
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('focus', refreshIfStale);
+    }
+
+    return () => {
+      clearTimeout(timer);
+      appSub.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('focus', refreshIfStale);
+      }
+    };
+  }, [state.accessToken, state.refreshToken, refreshAccessToken]);
 
   const setRememberMe = (value: boolean) => {
     setState((prev) => ({ ...prev, rememberMe: value }));
@@ -140,6 +207,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     } else {
       await clearRefreshToken();
     }
+    lastRefreshedAtRef.current = Date.now();
     setState((prev) => ({
       ...prev,
       accessToken: res.accessToken,
@@ -180,6 +248,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         verifyOtp,
         updateProfile,
         editEmail,
+        refreshAccessToken,
         logout,
       }}>
       {children}

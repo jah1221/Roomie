@@ -8,7 +8,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
-import { roomieApi } from '@/services/api-client';
+import { roomieApi, RoomieApiError } from '@/services/api-client';
 
 export type MobileRole = 'ADMIN' | 'RENTER';
 export type MobileEffort = 'LIGHT' | 'MEDIUM' | 'HEAVY';
@@ -117,6 +117,7 @@ export interface MobileBusyException {
 export interface MobileAssignment {
   id: string;
   choreTitle: string;
+  dueDate: string;
   dueLabel: string;
   points: 1 | 2 | 3;
   recurrence: MobileRecurrence;
@@ -335,8 +336,27 @@ function pointsToEffort(pts: number): MobileEffort {
   return 'LIGHT';
 }
 
+const FULL_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+const SHORT_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+function formatDueDateWithDay(isoDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return isoDate;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return `${FULL_DAY_NAMES[d.getDay()]}, ${SHORT_MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+}
+
+function getTodayLocalIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
-  const { state: authState } = useAuth();
+  const { state: authState, refreshAccessToken } = useAuth();
   const token = authState.accessToken;
   const [household, setHousehold] = useState<MobileHouseholdState | null>(null);
   const [managedUnits, setManagedUnits] = useState<ManagedUnitSummary[]>([]);
@@ -507,7 +527,8 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
         return {
           id: a.id,
           choreTitle: chore?.title ?? 'Shared Cleaning',
-          dueLabel: a.dueDate,
+          dueDate: a.dueDate,
+          dueLabel: formatDueDateWithDay(a.dueDate),
           points: (a.effortPointsSnapshot === 3
             ? 3
             : a.effortPointsSnapshot === 2
@@ -597,11 +618,16 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
           })),
         };
       });
+    } catch (err) {
+      if (err instanceof RoomieApiError && err.status === 401) {
+        void refreshAccessToken();
+      }
+      // Keep previous workspace state instead of crashing with an unhandled rejection
     } finally {
       setLoading(false);
       setHydrated(true);
     }
-  }, [token, authState.user?.id, authState.user?.displayName]);
+  }, [token, authState.user?.id, authState.user?.displayName, refreshAccessToken]);
 
   const selectHousehold = useCallback(
     async (householdId: string) => {
@@ -784,7 +810,7 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
   const generateWeeklyPlan = async () => {
     if (!household) return;
     await roomieApi.generateWeeklyPlan(requireToken(), household.id, {
-      weekStartDate: getCurrentMondayIso(),
+      weekStartDate: getTodayLocalIso(),
     });
     await refreshWorkspace();
   };

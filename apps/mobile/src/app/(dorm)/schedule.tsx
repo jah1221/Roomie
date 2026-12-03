@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import {
   AppHeader,
@@ -55,8 +55,10 @@ export default function DormScheduleScreen() {
     addBusyException,
   } = useRoomieWorkspace();
 
-  const [uploading, setUploading] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingPreviewId, setEditingPreviewId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualDay, setManualDay] = useState('Mon');
@@ -74,18 +76,21 @@ export default function DormScheduleScreen() {
   if (!household) return null;
 
   const handleUploadSchedulePhoto = async (source: 'camera' | 'library') => {
-    setUploading(true);
+    if (picking || analyzing) return;
+    setPicking(true);
     setNotice('');
     try {
       const picked =
         source === 'camera'
           ? await takeLocalPhoto({ includeBase64: true, allowsEditing: false })
           : await selectLocalPhoto({ includeBase64: true, allowsEditing: false });
+      setPicking(false);
       if (picked.status === 'selected') {
         if (!picked.base64) {
           setNotice('Could not read schedule image data. Please pick another image.');
           return;
         }
+        setAnalyzing(true);
         await startAiSchedulePreview({
           mimeType: picked.mimeType ?? 'image/jpeg',
           base64Data: picked.base64,
@@ -102,7 +107,8 @@ export default function DormScheduleScreen() {
           : 'Could not analyze schedule photo. Please try again or add blocks manually.',
       );
     } finally {
-      setUploading(false);
+      setPicking(false);
+      setAnalyzing(false);
     }
   };
 
@@ -132,18 +138,27 @@ export default function DormScheduleScreen() {
         <View style={compact ? styles.stackedButtons : styles.timeRow}>
           <PrimaryButton
             label="Take Photo"
+            size="sm"
             style={compact ? styles.fullWidth : styles.half}
-            loading={uploading}
-            loadingLabel="Analyzing..."
+            disabled={picking || analyzing}
             onPress={() => void handleUploadSchedulePhoto('camera')}
           />
           <SecondaryButton
             label="Choose Photo"
+            size="sm"
             style={compact ? styles.fullWidth : styles.half}
-            disabled={uploading}
+            disabled={picking || analyzing}
             onPress={() => void handleUploadSchedulePhoto('library')}
           />
         </View>
+        {analyzing && (
+          <View style={styles.analyzingRow}>
+            <ActivityIndicator size="small" color="#7D560F" />
+            <Text style={[typography.caption, styles.analyzingText]}>
+              Analyzing your schedule with AI...
+            </Text>
+          </View>
+        )}
         {Boolean(notice) && (
           <Text accessibilityRole="alert" style={[typography.supporting, { color: colors.error }]}>
             {notice}
@@ -162,53 +177,111 @@ export default function DormScheduleScreen() {
             <Text style={[typography.heading, styles.flex, { color: colors.text }]}>
               Editable AI Preview
             </Text>
-            <StatusChip label="Review" tone="warning" />
+            <StatusChip
+              label={`${household.aiPreviewBlocks.length} block${household.aiPreviewBlocks.length === 1 ? '' : 's'}`}
+              tone="warning"
+            />
           </View>
           <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-            Check each course code, subject name, and AM/PM time below before saving.
+            Review your classes below. Tap Edit on any row to adjust Day, course code, or time.
           </Text>
 
-          {[...household.aiPreviewBlocks]
-            .sort(
-              (a, b) =>
-                mondayOrder(a.dayOfWeek) - mondayOrder(b.dayOfWeek) ||
-                a.startMinute - b.startMinute,
-            )
-            .map((block) => (
-            <View key={block.id} style={[styles.previewItem, { borderColor: colors.border }]}>
-              <TextField
-                label="Course code & subject name (private)"
-                placeholder="e.g., CS 101 - Data Structures"
-                value={block.privateLabel}
-                onChangeText={(privateLabel) => updateAiPreviewBlock(block.id, { privateLabel })}
-              />
-              <TextField
-                label="Day"
-                placeholder="e.g., Mon"
-                value={block.dayLabel}
-                onChangeText={(dayLabel) => updateAiPreviewBlock(block.id, { dayLabel })}
-              />
-              <View style={styles.timeRow}>
-                <View style={styles.half}>
-                  <TextField
-                    label="Start (AM/PM)"
-                    placeholder="9:00 AM"
-                    value={block.startTime}
-                    onChangeText={(startTime) => updateAiPreviewBlock(block.id, { startTime })}
-                  />
-                </View>
-                <View style={styles.half}>
-                  <TextField
-                    label="End (AM/PM)"
-                    placeholder="11:00 AM"
-                    value={block.endTime}
-                    onChangeText={(endTime) => updateAiPreviewBlock(block.id, { endTime })}
-                  />
-                </View>
-              </View>
-              <TextButton label="Remove block" onPress={() => removeAiPreviewBlock(block.id)} />
-            </View>
-          ))}
+          <View style={styles.previewList}>
+            {[...household.aiPreviewBlocks]
+              .sort(
+                (a, b) =>
+                  mondayOrder(a.dayOfWeek) - mondayOrder(b.dayOfWeek) ||
+                  a.startMinute - b.startMinute,
+              )
+              .map((block) => {
+                const isEditing = editingPreviewId === block.id;
+                return (
+                  <View
+                    key={block.id}
+                    style={[
+                      styles.previewCompactCard,
+                      { borderColor: isEditing ? palette.yellow : colors.border },
+                    ]}>
+                    <View style={styles.previewCompactRow}>
+                      <View style={styles.dayBadge}>
+                        <Text style={[typography.caption, styles.dayBadgeText]}>
+                          {block.dayLabel || 'Day'}
+                        </Text>
+                      </View>
+                      <View style={styles.previewSummaryCopy}>
+                        <Text
+                          style={[typography.label, styles.wrapText, { color: colors.text }]}
+                          numberOfLines={isEditing ? undefined : 1}>
+                          {block.privateLabel || 'Busy'}
+                        </Text>
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                          {block.startTime} – {block.endTime}
+                        </Text>
+                      </View>
+                      <View style={styles.previewRowActions}>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => setEditingPreviewId(isEditing ? null : block.id)}
+                          style={styles.editMiniPill}>
+                          <Text style={styles.editMiniText}>{isEditing ? 'Done' : 'Edit'}</Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${block.privateLabel || 'block'}`}
+                          onPress={() => {
+                            if (isEditing) setEditingPreviewId(null);
+                            removeAiPreviewBlock(block.id);
+                          }}
+                          style={styles.removeMiniBtn}>
+                          <Text style={styles.removeMiniText}>✕</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    {isEditing && (
+                      <View style={[styles.previewEditBody, { borderColor: colors.border }]}>
+                        <TextField
+                          label="Day"
+                          placeholder="e.g., Mon"
+                          value={block.dayLabel}
+                          onChangeText={(dayLabel) => updateAiPreviewBlock(block.id, { dayLabel })}
+                        />
+                        <TextField
+                          label="Course code & subject name (private)"
+                          placeholder="e.g., CS 101 - Data Structures"
+                          value={block.privateLabel}
+                          onChangeText={(privateLabel) =>
+                            updateAiPreviewBlock(block.id, { privateLabel })
+                          }
+                        />
+                        <View style={styles.timeRow}>
+                          <View style={styles.half}>
+                            <TextField
+                              label="Start (AM/PM)"
+                              placeholder="9:00 AM"
+                              value={block.startTime}
+                              onChangeText={(startTime) =>
+                                updateAiPreviewBlock(block.id, { startTime })
+                              }
+                            />
+                          </View>
+                          <View style={styles.half}>
+                            <TextField
+                              label="End (AM/PM)"
+                              placeholder="11:00 AM"
+                              value={block.endTime}
+                              onChangeText={(endTime) =>
+                                updateAiPreviewBlock(block.id, { endTime })
+                              }
+                            />
+                          </View>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+          </View>
 
           <View style={compact ? styles.stackedButtons : styles.timeRow}>
             <PrimaryButton
@@ -299,13 +372,13 @@ export default function DormScheduleScreen() {
 
         {showManualForm && (
           <View style={[styles.previewItem, { borderColor: colors.border }]}>
+            <TextField label="Day" placeholder="e.g., Mon" value={manualDay} onChangeText={setManualDay} />
             <TextField
               label="Course code & subject name (private)"
               placeholder="e.g., CHEM 101 - General Chemistry"
               value={manualLabel}
               onChangeText={setManualLabel}
             />
-            <TextField label="Day" placeholder="e.g., Mon" value={manualDay} onChangeText={setManualDay} />
             <View style={styles.timeRow}>
               <View style={styles.half}>
                 <TextField
@@ -431,6 +504,77 @@ const styles = StyleSheet.create({
   dayBadgeText: {
     color: '#7D560F',
     fontWeight: '800',
+  },
+  analyzingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: '#FFF5D6',
+    borderWidth: 1,
+    borderColor: '#F6E2A4',
+  },
+  analyzingText: {
+    color: '#7D560F',
+    fontWeight: '700',
+  },
+  previewList: {
+    gap: spacing.sm,
+  },
+  previewCompactCard: {
+    borderWidth: 1.5,
+    borderRadius: 16,
+    backgroundColor: '#FFFDF8',
+    padding: 12,
+    gap: spacing.sm,
+  },
+  previewCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  previewSummaryCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  previewRowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  editMiniPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: '#F4F0E7',
+    borderWidth: 1,
+    borderColor: '#E5DEC9',
+  },
+  editMiniText: {
+    color: palette.charcoal,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  removeMiniBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FEECE9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeMiniText: {
+    color: '#B42318',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  previewEditBody: {
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
   },
   compactContainer: { gap: spacing.md },
   card: { gap: spacing.md, padding: spacing.xl },

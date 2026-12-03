@@ -143,8 +143,11 @@ export class AuthService {
     }
 
     if (session.revokedAt) {
-      // Reuse of a revoked token: revoke all sessions for safety
-      await this.repo.revokeAllUserSessions(session.userId, now);
+      const elapsedMs = now.getTime() - session.revokedAt.getTime();
+      // Only revoke all sessions if reuse happens after the brief 10s multi-tab/reload grace window
+      if (elapsedMs > 10_000) {
+        await this.repo.revokeAllUserSessions(session.userId, now);
+      }
       throw new AppError(401, 'REFRESH_TOKEN_REUSED', 'Session was revoked. Please sign in again.');
     }
 

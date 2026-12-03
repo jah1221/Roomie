@@ -52,33 +52,47 @@ export class GeminiScheduleExtractor implements ScheduleExtractor {
       'If any time, day, or subject name is ambiguous, include a short note in warnings and lower confidence.',
     ].join('\n');
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(this.apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                { inline_data: { mime_type: input.mimeType, data: input.base64Data } },
-              ],
-            },
+    const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    const body = JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: input.mimeType, data: input.base64Data } },
           ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-          },
-        }),
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
       },
-    );
+    });
 
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
+    let res: Response | null = null;
+    for (let attempt = 0; attempt < models.length; attempt += 1) {
+      const model = models[attempt];
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(this.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        },
+      );
+      if (res.ok || (res.status !== 503 && res.status !== 429 && res.status !== 500)) {
+        break;
+      }
+      if (attempt < models.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      }
+    }
+
+    if (!res || !res.ok) {
+      const status = res?.status ?? 503;
+      const detail = res ? await res.text().catch(() => '') : '';
       throw new AppError(
         502,
         'AI_EXTRACTION_FAILED',
-        `AI schedule extraction failed (${res.status}). You can retry or enter your schedule manually.`,
+        `AI schedule extraction failed (${status}). You can retry or enter your schedule manually.`,
         detail.slice(0, 300),
       );
     }

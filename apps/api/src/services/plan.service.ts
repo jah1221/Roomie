@@ -40,7 +40,14 @@ export class PlanService {
   ) {}
 
   async generatePlan(userId: string, householdId: string, rawInput: unknown) {
-    await this.requireActiveMember(userId, householdId);
+    const caller = await this.requireActiveMember(userId, householdId);
+    if (caller.role !== 'ADMIN') {
+      throw new AppError(
+        403,
+        'ADMIN_REQUIRED',
+        'Only the household homeowner/admin can generate weekly chore plans.',
+      );
+    }
     const input = GeneratePlanRequestSchema.parse(rawInput);
 
     const prevWeeks = previousThreeWeeks(input.weekStartDate);

@@ -1,21 +1,20 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import {
   AppHeader,
   AppScreen,
   Card,
+  ConfirmModal,
   PrimaryButton,
-  SecondaryButton,
   StatusChip,
   TextButton,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
-import { useNotifications } from '@/features/notifications/notifications-context';
 import { shareInviteCode } from '@/features/pwa/share-invite';
-import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
+import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function DormMembersScreen() {
   const { colors } = useRoomieTheme();
@@ -26,12 +25,17 @@ export default function DormMembersScreen() {
     leaveHousehold,
     removeMember,
   } = useRoomieWorkspace();
-  const { notifications, unreadCount, markRead } = useNotifications();
 
   const [copied, setCopied] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'leave' }
+    | { kind: 'remove'; memberId: string; name: string }
+    | null
+  >(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (!household) return null;
 
@@ -46,61 +50,45 @@ export default function DormMembersScreen() {
   };
 
   const confirmRemoveMember = (memberId: string, name: string) => {
-    const runRemoval = async () => {
-      setRemovingId(memberId);
-      setActionError('');
-      try {
-        await removeMember(memberId);
-      } catch (err) {
-        setActionError(err instanceof Error ? err.message : 'Could not remove tenant.');
-      } finally {
-        setRemovingId(null);
-      }
-    };
-    const msg = `Remove ${name} from ${household.name}? Their unfinished chores will be marked unresolved for reassignment.`;
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      if (window.confirm(msg)) {
-        void runRemoval();
-      }
-      return;
-    }
-    Alert.alert('Remove Tenant?', msg, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void runRemoval() },
-    ]);
+    setPendingConfirm({ kind: 'remove', memberId, name });
+    setConfirmOpen(true);
   };
 
   const confirmLeave = () => {
-    const runLeave = async () => {
+    setPendingConfirm({ kind: 'leave' });
+    setConfirmOpen(true);
+  };
+
+  const handleModalConfirm = async () => {
+    if (!pendingConfirm || leaving || removingId) return;
+    if (pendingConfirm.kind === 'leave') {
       setLeaving(true);
       setActionError('');
       try {
         await leaveHousehold();
+        setConfirmOpen(false);
         router.replace('/household');
       } catch (err) {
+        setConfirmOpen(false);
         setActionError(err instanceof Error ? err.message : 'Could not leave household.');
       } finally {
         setLeaving(false);
       }
-    };
-
-    const msg =
-      'Your roommates and the homeowner will be notified immediately. No admin approval is required, and your completed chore history is preserved.';
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      if (window.confirm(`Leave Household?\n\n${msg}`)) {
-        void runLeave();
-      }
       return;
     }
 
-    Alert.alert('Leave Household?', msg, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Leave Now',
-        style: 'destructive',
-        onPress: () => void runLeave(),
-      },
-    ]);
+    const { memberId } = pendingConfirm;
+    setRemovingId(memberId);
+    setActionError('');
+    try {
+      await removeMember(memberId);
+      setConfirmOpen(false);
+    } catch (err) {
+      setConfirmOpen(false);
+      setActionError(err instanceof Error ? err.message : 'Could not remove tenant.');
+    } finally {
+      setRemovingId(null);
+    }
   };
 
   return (
@@ -175,6 +163,7 @@ export default function DormMembersScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${member.name}`}
+                  hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
                   disabled={removingId === member.id}
                   onPress={() => confirmRemoveMember(member.id, member.name)}
                   style={styles.removePill}>
@@ -189,37 +178,26 @@ export default function DormMembersScreen() {
       </Card>
 
       <Card style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={[typography.heading, { color: colors.text }]}>Notifications</Text>
-          {unreadCount > 0 && <StatusChip label={`${unreadCount} new`} tone="warning" />}
-        </View>
-        {notifications.map((notif) => (
-          <View key={notif.id} style={[styles.memberRow, { borderColor: colors.border }]}>
-            {!notif.readAt && <View style={styles.unreadDot} />}
-            <View style={styles.flex}>
-              <Text style={[typography.label, { color: colors.text }]}>{notif.title}</Text>
-              <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-                {notif.body}
-              </Text>
-            </View>
-            {!notif.readAt && (
-              <TextButton label="Read" onPress={() => void markRead(notif.id)} />
-            )}
-          </View>
-        ))}
-      </Card>
-
-      <Card style={styles.card}>
         <Text style={[typography.heading, { color: colors.text }]}>Account &amp; Departure</Text>
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
           Leaving notifies your roommates and the homeowner automatically — no admin approval is
           required.
         </Text>
-        <SecondaryButton
-          label={leaving ? 'Leaving...' : 'Leave Household'}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: leaving, busy: leaving }}
           disabled={leaving}
           onPress={confirmLeave}
-        />
+          style={({ pressed }) => [
+            styles.dangerButton,
+            Platform.OS === 'web' && styles.dangerButtonWeb,
+            leaving && { opacity: 0.6 },
+            pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
+          ]}>
+          <Text style={[typography.label, styles.dangerButtonText]}>
+            {leaving ? 'Leaving...' : 'Leave Household'}
+          </Text>
+        </Pressable>
         {Boolean(actionError) && (
           <Text style={[typography.supporting, { color: colors.error }]}>{actionError}</Text>
         )}
@@ -230,6 +208,21 @@ export default function DormMembersScreen() {
           }}
         />
       </Card>
+
+      <ConfirmModal
+        visible={confirmOpen && Boolean(pendingConfirm)}
+        tone="destructive"
+        title={pendingConfirm?.kind === 'remove' ? 'Remove Tenant?' : 'Leave Household?'}
+        message={
+          pendingConfirm?.kind === 'remove'
+            ? `Remove ${pendingConfirm.name} from ${household.name}? Their unfinished chores will be marked unresolved for reassignment.`
+            : 'Your roommates and the homeowner will be notified immediately. No admin approval is required, and your completed chore history is preserved.'
+        }
+        confirmLabel={pendingConfirm?.kind === 'remove' ? 'Remove' : 'Leave Now'}
+        loading={leaving || Boolean(removingId)}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void handleModalConfirm()}
+      />
     </AppScreen>
   );
 }
@@ -237,7 +230,6 @@ export default function DormMembersScreen() {
 const styles = StyleSheet.create({
   container: { gap: spacing.lg },
   card: { gap: spacing.md, padding: spacing.xl },
-  inviteCard: { backgroundColor: '#FFF9E6', borderColor: palette.yellow },
   inviteCode: { letterSpacing: 4 },
   flex: { flex: 1, gap: spacing.xs },
   rowBetween: {
@@ -278,10 +270,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  unreadDot: {
-    width: 8,
-    height: 8,
+  dangerButton: {
+    minHeight: 50,
     borderRadius: radii.pill,
-    backgroundColor: palette.yellow,
+    backgroundColor: '#FEECE9',
+    borderWidth: 1.5,
+    borderColor: '#F5C2B8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    shadowColor: '#B42318',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  dangerButtonWeb: {
+    boxShadow:
+      '0px 4px 12px rgba(180, 35, 24, 0.10), inset 0px 2px 3px rgba(255, 255, 255, 0.85), inset 0px -2px 4px rgba(180, 35, 24, 0.08)',
+  } as object,
+  dangerButtonText: {
+    color: '#B42318',
+    fontWeight: '700',
   },
 });

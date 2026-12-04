@@ -2,12 +2,13 @@ import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   AppScreen,
   Card,
   ChoreIconBadge,
+  ConfirmModal,
   EmptyState,
   PhotoLightboxModal,
   PrimaryButton,
@@ -66,6 +67,8 @@ export default function UnitMonitorScreen() {
   const [remindBusy, setRemindBusy] = useState(false);
   const [choreBusy, setChoreBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<{ memberId: string; name: string } | null>(null);
+  const [removeModalOpen, setRemoveModalOpen] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -158,35 +161,29 @@ export default function UnitMonitorScreen() {
   };
 
   const handleRemoveTenant = (memberId: string, name: string) => {
-    const runRemoval = async () => {
-      setRemovingId(memberId);
-      setNotice('');
-      try {
-        const res = await removeMember(memberId);
-        setNotice(
-          res.unresolvedAssignmentsCount > 0
-            ? `${name} was removed. ${res.unresolvedAssignmentsCount} unfinished chore(s) marked unresolved for reassignment.`
-            : `${name} was removed from ${household.name}.`,
-        );
-      } catch (err) {
-        setNotice(err instanceof Error ? err.message : 'Could not remove tenant.');
-      } finally {
-        setRemovingId(null);
-      }
-    };
+    setRemoveTarget({ memberId, name });
+    setRemoveModalOpen(true);
+  };
 
-    const msg = `Remove ${name} from ${household.name}? Their unfinished chores will be marked unresolved for reassignment.`;
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      if (window.confirm(msg)) {
-        void runRemoval();
-      }
-      return;
+  const confirmRemoveTenant = async () => {
+    if (!removeTarget || removingId) return;
+    const { memberId, name } = removeTarget;
+    setRemovingId(memberId);
+    setNotice('');
+    try {
+      const res = await removeMember(memberId);
+      setRemoveModalOpen(false);
+      setNotice(
+        res.unresolvedAssignmentsCount > 0
+          ? `${name} was removed. ${res.unresolvedAssignmentsCount} unfinished chore(s) marked unresolved for reassignment.`
+          : `${name} was removed from ${household.name}.`,
+      );
+    } catch (err) {
+      setRemoveModalOpen(false);
+      setNotice(err instanceof Error ? err.message : 'Could not remove tenant.');
+    } finally {
+      setRemovingId(null);
     }
-
-    Alert.alert('Remove Tenant?', msg, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void runRemoval() },
-    ]);
   };
 
   const handleAddChore = async () => {
@@ -414,6 +411,7 @@ export default function UnitMonitorScreen() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${member.name}`}
+                      hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
                       disabled={removingId === member.id}
                       onPress={() => handleRemoveTenant(member.id, member.name)}
                       style={({ pressed }) => [
@@ -752,6 +750,21 @@ export default function UnitMonitorScreen() {
         title={lightbox?.title}
         subtitle={lightbox?.subtitle}
         onClose={() => setLightbox(null)}
+      />
+
+      <ConfirmModal
+        visible={removeModalOpen && Boolean(removeTarget)}
+        tone="destructive"
+        title="Remove Tenant?"
+        message={
+          removeTarget
+            ? `Remove ${removeTarget.name} from ${household.name}? Their unfinished chores will be marked unresolved for reassignment.`
+            : ''
+        }
+        confirmLabel="Remove"
+        loading={Boolean(removingId)}
+        onCancel={() => setRemoveModalOpen(false)}
+        onConfirm={() => void confirmRemoveTenant()}
       />
     </AppScreen>
   );

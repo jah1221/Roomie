@@ -15,7 +15,7 @@ import type { EmailSender } from '../lib/email.js';
 import { AppError } from '../lib/errors.js';
 import type { AuthRepository, UserRecord } from '../repositories/auth.repository.js';
 
-const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_TTL_MS = 3 * 60 * 1000; // 3 minutes
 const OTP_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const OTP_MAX_PER_WINDOW = 5;
 const OTP_MAX_ATTEMPTS = 5;
@@ -72,7 +72,7 @@ export class AuthService {
     await this.emailSender.send({
       to: normalizedEmail,
       subject: 'Your Roomie verification code',
-      text: `Your Roomie sign-in code is ${code}. It expires in 10 minutes.`,
+      text: `Your Roomie sign-in code is ${code}. It expires in 3 minutes.`,
     });
 
     return { expiresInSeconds: Math.floor(OTP_TTL_MS / 1000) };

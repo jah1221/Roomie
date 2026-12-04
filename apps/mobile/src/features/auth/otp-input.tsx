@@ -114,7 +114,10 @@ export function OtpInput({
           onSelectionChange={(event) => setSelection(event.nativeEvent.selection.start)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={styles.input}
+          style={[
+            styles.input,
+            Platform.OS === 'web' && ({ outlineStyle: 'none', outlineWidth: 0 } as object),
+          ]}
         />
       </View>
       <Text

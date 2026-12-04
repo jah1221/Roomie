@@ -1,13 +1,30 @@
 import { Redirect, Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, StyleSheet, View, type ColorValue } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View, type ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
-import { palette, radii, spacing, useRoomieTheme } from '@/theme';
+import { palette, spacing, useRoomieTheme } from '@/theme';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
+
+const homeFabActiveShadow =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0px 8px 18px rgba(212, 160, 23, 0.36), inset 0px 2px 3px rgba(255, 255, 255, 0.65), inset 0px -3px 5px rgba(176, 125, 10, 0.22)',
+      } as const)
+    : undefined;
+
+const homeFabIdleShadow =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0px 6px 14px rgba(139, 115, 85, 0.16), inset 0px 2px 3px rgba(255, 255, 255, 0.9), inset 0px -2px 4px rgba(186, 154, 92, 0.15)',
+      } as const)
+    : undefined;
 
 function TabIcon({
   name,
@@ -25,8 +42,32 @@ function TabIcon({
   );
 }
 
+function CenterHomeIcon({ focused }: { focused: boolean }) {
+  return (
+    <View style={styles.centerSlot}>
+      <View
+        style={[
+          styles.homeFab,
+          focused ? styles.homeFabActive : styles.homeFabIdle,
+          focused ? homeFabActiveShadow : homeFabIdleShadow,
+        ]}>
+        <SymbolView
+          name={{ ios: 'house.fill', android: 'home', web: 'home' }}
+          tintColor={focused ? palette.charcoal : '#6B5836'}
+          size={24}
+        />
+      </View>
+    </View>
+  );
+}
+
+export const unstable_settings = {
+  initialRouteName: 'home',
+};
+
 export default function DormTabsLayout() {
   const { colors } = useRoomieTheme();
+  const insets = useSafeAreaInsets();
   const { isAuthenticated, state: authState } = useAuth();
   const { household, hydrated } = useRoomieWorkspace();
 
@@ -49,6 +90,7 @@ export default function DormTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: 'shift',
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: styles.tabLabel,
@@ -58,9 +100,10 @@ export default function DormTabsLayout() {
           borderTopWidth: 1,
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,
-          height: 72,
+          height: 74 + insets.bottom,
           paddingTop: spacing.xs + 2,
-          paddingBottom: spacing.sm,
+          paddingBottom: Math.max(spacing.sm, insets.bottom),
+          overflow: 'visible',
           shadowColor: '#8B7355',
           shadowOpacity: 0.08,
           shadowRadius: 16,
@@ -68,19 +111,6 @@ export default function DormTabsLayout() {
           elevation: 8,
         },
       }}>
-      <Tabs.Screen
-        name="home"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon
-              name={{ ios: 'house.fill', android: 'home', web: 'home' }}
-              focused={focused}
-              color={color}
-            />
-          ),
-        }}
-      />
       <Tabs.Screen
         name="chores"
         options={{
@@ -105,6 +135,13 @@ export default function DormTabsLayout() {
               color={color}
             />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="home"
+        options={{
+          title: 'Home',
+          tabBarIcon: ({ focused }) => <CenterHomeIcon focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -147,6 +184,33 @@ const styles = StyleSheet.create({
   },
   iconPillActive: {
     backgroundColor: '#FBE49B',
+  },
+  centerSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -25,
+    marginBottom: 4,
+    zIndex: 10,
+  },
+  homeFab: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 3.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#B07D0A',
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 12,
+  },
+  homeFabActive: {
+    backgroundColor: palette.yellow,
+  },
+  homeFabIdle: {
+    backgroundColor: '#FFF4CC',
   },
   tabLabel: {
     fontSize: 11,

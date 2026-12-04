@@ -1,13 +1,34 @@
 import { Redirect, Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { StyleSheet, View, type ColorValue } from 'react-native';
+import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
-import { palette, radii, spacing, useRoomieTheme } from '@/theme';
+import { palette, spacing, useRoomieTheme } from '@/theme';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
+
+export const unstable_settings = {
+  initialRouteName: 'units',
+};
+
+const unitsFabActiveShadow =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0px 8px 18px rgba(212, 160, 23, 0.36), inset 0px 2px 3px rgba(255, 255, 255, 0.65), inset 0px -3px 5px rgba(176, 125, 10, 0.22)',
+      } as const)
+    : undefined;
+
+const unitsFabIdleShadow =
+  Platform.OS === 'web'
+    ? ({
+        boxShadow:
+          '0px 6px 14px rgba(139, 115, 85, 0.16), inset 0px 2px 3px rgba(255, 255, 255, 0.9), inset 0px -2px 4px rgba(186, 154, 92, 0.15)',
+      } as const)
+    : undefined;
 
 function OwnerTabIcon({
   name,
@@ -25,8 +46,28 @@ function OwnerTabIcon({
   );
 }
 
+function CenterUnitsIcon({ focused }: { focused: boolean }) {
+  return (
+    <View style={styles.centerSlot}>
+      <View
+        style={[
+          styles.unitsFab,
+          focused ? styles.unitsFabActive : styles.unitsFabIdle,
+          focused ? unitsFabActiveShadow : unitsFabIdleShadow,
+        ]}>
+        <SymbolView
+          name={{ ios: 'building.2.fill', android: 'apartment', web: 'apartment' }}
+          tintColor={focused ? palette.charcoal : '#6B5836'}
+          size={24}
+        />
+      </View>
+    </View>
+  );
+}
+
 export default function OwnerTabsLayout() {
   const { colors } = useRoomieTheme();
+  const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuth();
   const { hydrated, isHomeowner, managedUnits } = useRoomieWorkspace();
 
@@ -39,6 +80,7 @@ export default function OwnerTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: 'shift',
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: styles.tabLabel,
@@ -48,9 +90,10 @@ export default function OwnerTabsLayout() {
           borderTopWidth: 1,
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,
-          height: 72,
+          height: 74 + insets.bottom,
           paddingTop: spacing.xs + 2,
-          paddingBottom: spacing.sm,
+          paddingBottom: Math.max(spacing.sm, insets.bottom),
+          overflow: 'visible',
           shadowColor: '#8B7355',
           shadowOpacity: 0.08,
           shadowRadius: 16,
@@ -58,19 +101,6 @@ export default function OwnerTabsLayout() {
           elevation: 8,
         },
       }}>
-      <Tabs.Screen
-        name="units"
-        options={{
-          title: 'Units',
-          tabBarIcon: ({ color, focused }) => (
-            <OwnerTabIcon
-              name={{ ios: 'building.2.fill', android: 'apartment', web: 'apartment' }}
-              focused={focused}
-              color={color}
-            />
-          ),
-        }}
-      />
       <Tabs.Screen
         name="evidences"
         options={{
@@ -82,6 +112,13 @@ export default function OwnerTabsLayout() {
               color={color}
             />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="units"
+        options={{
+          title: 'Units',
+          tabBarIcon: ({ focused }) => <CenterUnitsIcon focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -111,6 +148,33 @@ const styles = StyleSheet.create({
   },
   iconPillActive: {
     backgroundColor: '#FBE49B',
+  },
+  centerSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -25,
+    marginBottom: 4,
+    zIndex: 10,
+  },
+  unitsFab: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 3.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#B07D0A',
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 12,
+  },
+  unitsFabActive: {
+    backgroundColor: palette.yellow,
+  },
+  unitsFabIdle: {
+    backgroundColor: '#FFF4CC',
   },
   tabLabel: {
     fontSize: 11,

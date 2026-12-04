@@ -22,7 +22,6 @@ import {
   SecondaryButton,
   SegmentedPills,
   StatusChip,
-  TextButton,
   UserAvatar,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
@@ -40,7 +39,7 @@ const REASSIGN_REASONS = [
   { value: 'Going home to family', label: 'Going Home' },
 ] as const;
 
-type ChoreFilter = 'ALL' | 'PENDING' | 'COMPLETED';
+type ChoreFilter = 'TODAY' | 'ALL' | 'COMPLETED';
 
 const webPillShadow =
   Platform.OS === 'web'
@@ -58,39 +57,14 @@ const webYellowPillShadow =
       } as object)
     : undefined;
 
-function getInitials(name: string): string {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('') || 'R'
-  );
+function formatLocalDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function buildCurrentWeekDays() {
-  const today = new Date();
-  const day = today.getDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(today);
-  monday.setDate(today.getDate() + diffToMonday);
-  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-
-  return labels.map((label, idx) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + idx);
-    const isToday =
-      d.getDate() === today.getDate() &&
-      d.getMonth() === today.getMonth() &&
-      d.getFullYear() === today.getFullYear();
-    return {
-      key: `${label}-${d.getDate()}`,
-      label,
-      dateNum: d.getDate(),
-      isToday,
-    };
-  });
+function addLocalDaysKey(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return formatLocalDateKey(d);
 }
 
 export default function DormHomeScreen() {
@@ -110,11 +84,9 @@ export default function DormHomeScreen() {
       void refreshWorkspace();
     }, [refreshWorkspace]),
   );
-  const [filter, setFilter] = useState<ChoreFilter>('ALL');
-  const [selectedDateKey, setSelectedDateKey] = useState<string>(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  });
+  const todayKey = formatLocalDateKey(new Date());
+  const [filter, setFilter] = useState<ChoreFilter>('TODAY');
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState('');
   const [reassignOpenId, setReassignOpenId] = useState<string | null>(null);
@@ -146,6 +118,9 @@ export default function DormHomeScreen() {
 
   const totalCount = scopedAssignments.length;
   const completedCount = scopedAssignments.filter((a) => a.status === 'COMPLETED').length;
+  const todayCount = scopedAssignments.filter(
+    (a) => a.dueDate === todayKey || a.status === 'UNRESOLVED',
+  ).length;
   const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   const calendarMarkedDates: Record<string, 'pending' | 'done'> = {};
@@ -161,7 +136,7 @@ export default function DormHomeScreen() {
   const myChoresOnSelectedDate = myAssignments.filter((a) => a.dueDate === selectedDateKey);
 
   const filteredAssignments = scopedAssignments.filter((a) => {
-    if (filter === 'PENDING') return a.status !== 'COMPLETED';
+    if (filter === 'TODAY') return a.dueDate === todayKey || a.status === 'UNRESOLVED';
     if (filter === 'COMPLETED') return a.status === 'COMPLETED';
     return true;
   });
@@ -398,14 +373,14 @@ export default function DormHomeScreen() {
         {(
           [
             {
+              key: 'TODAY',
+              label: `Today (${todayCount})`,
+              icon: { ios: 'sun.max.fill', android: 'today', web: 'today' },
+            },
+            {
               key: 'ALL',
               label: `All (${totalCount})`,
               icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
-            },
-            {
-              key: 'PENDING',
-              label: `Pending (${totalCount - completedCount})`,
-              icon: { ios: 'clock.fill', android: 'schedule', web: 'schedule' },
             },
             {
               key: 'COMPLETED',
@@ -457,16 +432,20 @@ export default function DormHomeScreen() {
           title={
             scopedAssignments.length === 0
               ? 'No chores scheduled yet'
-              : filter === 'COMPLETED'
-                ? 'No completed chores yet'
-                : 'All caught up!'
+              : filter === 'TODAY'
+                ? 'Nothing due today!'
+                : filter === 'COMPLETED'
+                  ? 'No completed chores yet'
+                  : 'All caught up!'
           }
           description={
             scopedAssignments.length === 0
               ? "Upload your class schedule in the Schedule tab so your homeowner can create this week's fair plan."
-              : filter === 'COMPLETED'
-                ? 'Chores you finish this week will appear here along with their proof photos.'
-                : 'Every shared cleaning chore in this view is done.'
+              : filter === 'TODAY'
+                ? 'You have no shared cleaning chores due today. Tap All to view your upcoming chores this week.'
+                : filter === 'COMPLETED'
+                  ? 'Chores you finish this week will appear here along with their proof photos.'
+                  : 'Every shared cleaning chore in this view is done.'
           }
         />
       ) : (
@@ -481,54 +460,28 @@ export default function DormHomeScreen() {
             <Card
               key={assignment.id}
               style={[styles.card, isUnresolved && styles.conflictCard]}>
-              <View style={styles.rowBetween}>
-                <StatusChip
-                  label={
-                    isCompleted
-                      ? 'Done'
-                      : isUnresolved
-                        ? 'Everyone Busy'
-                        : assignment.recurrence === 'DAILY'
-                          ? 'Daily'
-                          : 'Weekly'
-                  }
-                  tone={isCompleted ? 'success' : isUnresolved ? 'warning' : 'info'}
-                />
-                <Text style={[typography.caption, styles.tabular, { color: colors.textSecondary }]}>
-                  {assignment.points} pt{assignment.points > 1 ? 's' : ''}
-                </Text>
-              </View>
-
               <View style={styles.choreTitleRow}>
                 <ChoreIconBadge title={assignment.choreTitle} size="md" />
                 <View style={[styles.titleBlock, styles.flex]}>
-                  <Text style={[typography.heading, styles.choreTitle, { color: colors.text }]}>
-                    {assignment.choreTitle}
-                  </Text>
-                  <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+                  <View style={styles.titleTopLine}>
+                    <Text
+                      style={[typography.heading, styles.choreTitle, styles.flex, { color: colors.text }]}
+                      numberOfLines={2}>
+                      {assignment.choreTitle}
+                    </Text>
+                    {(isCompleted || isUnresolved || isHeavy) && (
+                      <StatusChip
+                        label={isCompleted ? 'Done' : isUnresolved ? 'Everyone Busy' : 'Heavy'}
+                        tone={isCompleted ? 'success' : 'warning'}
+                      />
+                    )}
+                  </View>
+                  <Text style={[typography.caption, styles.metaLine, { color: colors.textSecondary }]}>
                     {isUnresolved
                       ? assignment.conflictReason ?? `Everyone is busy on ${assignment.dueLabel}`
-                      : `Assigned to ${memberName(assignment.assignedMemberId)}`}
+                      : `${isOwnerView ? `${memberName(assignment.assignedMemberId)} • ` : ''}Due ${assignment.dueLabel} • ${assignment.recurrence === 'DAILY' ? 'Daily' : 'Weekly'} • ${assignment.points} pt${assignment.points > 1 ? 's' : ''}`}
                   </Text>
                 </View>
-              </View>
-
-              <View style={styles.metaPillRow}>
-                <View style={styles.metaPill}>
-                  <SymbolView
-                    name={{ ios: 'calendar', android: 'calendar_today', web: 'calendar_today' }}
-                    tintColor={colors.textSecondary}
-                    size={13}
-                  />
-                  <Text style={[typography.caption, { color: colors.text }]}>
-                    Due {assignment.dueLabel}
-                  </Text>
-                </View>
-                {isHeavy && (
-                  <View style={[styles.metaPill, { backgroundColor: '#FFEDD5' }]}>
-                    <Text style={[typography.caption, { color: '#9A3412' }]}>Heavy Chore</Text>
-                  </View>
-                )}
               </View>
 
               {assignment.proofPhotoUri && (
@@ -562,20 +515,14 @@ export default function DormHomeScreen() {
                     size="sm"
                     style={styles.flex}
                     onPress={() => {
-                      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
-                        .toISOString()
-                        .slice(0, 10);
-                      void submitHeavyDeferral(assignment.id, tomorrow, 'tomorrow');
+                      void submitHeavyDeferral(assignment.id, addLocalDaysKey(1), 'tomorrow');
                     }}
                   />
                   <SecondaryButton
                     label="Next Week"
                     size="sm"
                     onPress={() => {
-                      const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-                        .toISOString()
-                        .slice(0, 10);
-                      void submitHeavyDeferral(assignment.id, nextWeek, 'next week');
+                      void submitHeavyDeferral(assignment.id, addLocalDaysKey(7), 'next week');
                     }}
                   />
                 </View>
@@ -598,11 +545,19 @@ export default function DormHomeScreen() {
                       onPress={() => promptPhotoProofSource(assignment.id)}
                     />
                   </View>
-                  <TextButton
-                    label={panelOpen ? 'Close Reassign Options' : 'Request Reassignment'}
-                    size="sm"
+                  <Pressable
+                    accessibilityRole="button"
                     onPress={() => void openSmartReassign(assignment.id)}
-                  />
+                    style={({ pressed }) => [styles.reassignLinkBtn, pressed && { opacity: 0.7 }]}>
+                    <SymbolView
+                      name={{ ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' }}
+                      tintColor={colors.textSecondary}
+                      size={14}
+                    />
+                    <Text style={[typography.caption, styles.reassignLinkText, { color: colors.textSecondary }]}>
+                      {panelOpen ? 'Close reassignment options' : 'Request reassignment'}
+                    </Text>
+                  </Pressable>
                 </View>
               )}
 
@@ -869,6 +824,7 @@ const styles = StyleSheet.create({
   },
   filterPill: {
     flex: 1,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -889,15 +845,22 @@ const styles = StyleSheet.create({
   noticeCard: {
     paddingVertical: spacing.md,
   },
-  card: { gap: spacing.sm + 2, backgroundColor: '#FFFEFA' },
+  card: { gap: spacing.md, backgroundColor: '#FFFEFA' },
   conflictCard: { backgroundColor: '#FFF5F0', borderColor: palette.peach },
   choreTitleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
-  titleBlock: { gap: 2 },
-  choreTitle: { fontSize: 20, lineHeight: 26, letterSpacing: -0.2 },
+  titleTopLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  titleBlock: { gap: 4 },
+  choreTitle: { fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
+  metaLine: { fontWeight: '500', lineHeight: 18 },
   metaPillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   metaPill: {
     flexDirection: 'row',
@@ -917,7 +880,23 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   proofWrap: { marginTop: spacing.xs },
   proofImage: { width: '100%', height: 180, borderRadius: radii.control },
-  actions: { gap: spacing.xs, paddingTop: spacing.xs },
+  actions: {
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: '#F3EEE2',
+  },
+  reassignLinkBtn: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: spacing.xs,
+  },
+  reassignLinkText: {
+    fontWeight: '600',
+  },
   primaryRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   reassignPanel: {
     marginTop: spacing.sm,

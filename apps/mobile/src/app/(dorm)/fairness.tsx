@@ -126,8 +126,28 @@ export default function DormFairnessScreen() {
         <Text style={[typography.heading, { color: colors.text }]}>
           4-Week Rolling Balance
         </Text>
+        <View style={styles.pointsGuideBox}>
+          <Text style={[typography.caption, { color: colors.textSecondary, lineHeight: 18 }]}>
+            Points track completed cleaning effort over the past 4 weeks — not a competition. Roomie
+            uses this balance to assign lighter chores next week to whoever did heavier work.
+          </Text>
+          <View style={styles.weightPillRow}>
+            <View style={styles.weightPill}>
+              <Text style={[typography.caption, styles.weightPillText]}>Light • 1 pt</Text>
+            </View>
+            <View style={styles.weightPill}>
+              <Text style={[typography.caption, styles.weightPillText]}>Medium • 2 pts</Text>
+            </View>
+            <View style={[styles.weightPill, styles.weightPillHeavy]}>
+              <Text style={[typography.caption, styles.weightPillHeavyText]}>Heavy • 3 pts</Text>
+            </View>
+          </View>
+        </View>
         {participating.map((member, idx) => {
-          const widthPct = Math.round((member.fourWeekCompletedPoints / maxPoints) * 100);
+          const widthPct =
+            member.fourWeekCompletedPoints > 0
+              ? Math.max(10, Math.round((member.fourWeekCompletedPoints / maxPoints) * 100))
+              : 0;
           const approved = household.approvedMemberIds.includes(member.id);
           return (
             <View key={member.id} style={styles.barRow}>
@@ -155,12 +175,14 @@ export default function DormFairnessScreen() {
                 </View>
               </View>
               <View style={[styles.barTrack, { backgroundColor: colors.disabled }]}>
-                <View
-                  style={[
-                    styles.barFill,
-                    { width: `${Math.max(12, widthPct)}%`, backgroundColor: palette.yellow },
-                  ]}
-                />
+                {widthPct > 0 && (
+                  <View
+                    style={[
+                      styles.barFill,
+                      { width: `${widthPct}%`, backgroundColor: palette.yellow },
+                    ]}
+                  />
+                )}
               </View>
             </View>
           );
@@ -277,6 +299,40 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actions: { gap: spacing.sm },
+  pointsGuideBox: {
+    backgroundColor: '#FFF9E8',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#F3E3B3',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    gap: spacing.sm,
+  },
+  weightPillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  weightPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#ECE4D2',
+    borderRadius: radii.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  weightPillText: {
+    color: '#5C4A26',
+    fontWeight: '600',
+  },
+  weightPillHeavy: {
+    backgroundColor: '#FFEDD5',
+    borderColor: '#FBD3A7',
+  },
+  weightPillHeavyText: {
+    color: '#9A3412',
+    fontWeight: '700',
+  },
   barRow: { gap: spacing.xs },
   barTrack: { height: 10, borderRadius: radii.pill, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radii.pill },

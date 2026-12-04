@@ -34,7 +34,12 @@ export default function RootLayout() {
       <View style={{ flex: 1, display: startupReady ? 'flex' : 'none' }} pointerEvents={startupReady ? 'auto' : 'none'}
         accessibilityElementsHidden={!startupReady}
         importantForAccessibility={startupReady ? 'auto' : 'no-hide-descendants'}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: lightColors.page } }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'fade_from_bottom',
+          contentStyle: { backgroundColor: lightColors.page },
+        }}>
         <Stack.Screen name="(main)" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="auth" />

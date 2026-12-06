@@ -85,6 +85,10 @@ export class PlanService {
       return false;
     }
 
+    await this.householdRepo.updateHousehold(householdId, {
+      lastMonthlyCheckNotifiedAt: now,
+    });
+
     const activeMembers = await this.householdRepo.listMembers(householdId, 'ACTIVE');
     const admins = activeMembers.filter((m) => m.role === 'ADMIN');
     if (admins.length > 0) {
@@ -100,9 +104,6 @@ export class PlanService {
       );
     }
 
-    await this.householdRepo.updateHousehold(householdId, {
-      lastMonthlyCheckNotifiedAt: now,
-    });
     return true;
   }
 
@@ -857,7 +858,7 @@ export class PlanService {
     }
 
     const responder = await this.requireActiveMember(userId, plan.householdId);
-    if (!responder.participatesInChores) {
+    if (!responder.participatesInChores && req.type !== 'DEFER_NEXT_WEEK') {
       throw new AppError(
         403,
         'TENANTS_ONLY_REASSIGNMENT',
@@ -941,6 +942,13 @@ export class PlanService {
     if (!plan) {
       throw new AppError(404, 'PLAN_NOT_FOUND', 'Weekly plan not found.');
     }
+    if (plan.status !== 'ACTIVE') {
+      throw new AppError(
+        409,
+        'PLAN_NOT_ACTIVE',
+        'Chores can only be marked as done after the weekly plan is approved and active.',
+      );
+    }
 
     const member = await this.requireActiveMember(userId, plan.householdId);
     if (assignment.assignedMemberId !== member.id) {
@@ -981,7 +989,7 @@ export class PlanService {
         householdId: plan.householdId,
         type: 'CHORE_COMPLETED',
         title: 'Shared chore marked as done',
-        body: input.proofPhotoUrl
+        body: submittedUrls.length > 0
           ? 'A roommate completed a shared chore and attached photo proof.'
           : 'A roommate completed a shared chore.',
         deepLink: '/(owner)/evidences',

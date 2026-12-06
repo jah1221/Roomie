@@ -37,7 +37,12 @@ export type ApiEnv = z.infer<typeof EnvSchema>;
 export function loadEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
   const sanitized: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(source)) {
-    sanitized[key] = typeof value === 'string' ? value.trim() : value;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      sanitized[key] = trimmed.length > 0 ? trimmed : undefined;
+    } else {
+      sanitized[key] = value;
+    }
   }
   const env = EnvSchema.parse(sanitized);
   if (env.NODE_ENV === 'production') {

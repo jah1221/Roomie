@@ -277,6 +277,8 @@ test('multi-photo chore completion accepts up to 3 photos and rejects 4', async 
   const generated = await planService.generatePlan('owner-multi', hid, {
     weekStartDate: '2026-12-06',
   });
+  await planService.approvePlan('tenant-multi', hid, generated.plan.id, { decision: 'APPROVED' });
+  await planService.approvePlan('tenant-multi-2', hid, generated.plan.id, { decision: 'APPROVED' });
   const firstAsg = generated.assignments[0];
   const assignmentId = firstAsg.id;
   const assigneeUserId =

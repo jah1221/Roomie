@@ -66,7 +66,7 @@ export class AuthService {
     }
 
     const code = generateSixDigitOtp();
-    const codeHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    const codeHash = hmacSha256(`login:${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
     const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
 
     await this.repo.createOtp({ email: normalizedEmail, codeHash, expiresAt });
@@ -113,7 +113,7 @@ export class AuthService {
       );
     }
 
-    const expectedHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    const expectedHash = hmacSha256(`login:${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
     if (!safeEqualHex(otp.codeHash, expectedHash)) {
       await this.repo.incrementOtpAttempts(otp.id);
       throw new AppError(400, 'OTP_INVALID', 'Invalid verification code.');
@@ -180,11 +180,7 @@ export class AuthService {
       throw new AppError(401, 'TRUSTED_DEVICE_REQUIRED', 'Verification code required on this device.');
     }
 
-    await this.repo.touchTrustedDevice(
-      device.id,
-      now,
-      new Date(now.getTime() + TRUSTED_DEVICE_TTL_MS),
-    );
+    await this.repo.touchTrustedDevice(device.id, now, device.expiresAt);
     return this.issueSessionTokens(user, now);
   }
 
@@ -291,7 +287,10 @@ export class AuthService {
     }
 
     const code = generateSixDigitOtp();
-    const codeHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    const codeHash = hmacSha256(
+      `email-change:${userId}:${normalizedEmail}:${code}`,
+      this.env.OTP_HMAC_SECRET,
+    );
     const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
 
     await this.repo.createOtp({ email: normalizedEmail, codeHash, expiresAt });
@@ -308,6 +307,11 @@ export class AuthService {
     const { email, code } = VerifyOtpSchema.parse(rawInput);
     const normalizedEmail = email.toLowerCase();
     const now = new Date();
+
+    const currentUser = await this.repo.findUserById(userId);
+    if (!currentUser || currentUser.deletedAt) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
 
     const existingOwner = await this.repo.findUserByEmail(normalizedEmail);
     if (existingOwner && existingOwner.id !== userId) {
@@ -333,7 +337,10 @@ export class AuthService {
       );
     }
 
-    const expectedHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    const expectedHash = hmacSha256(
+      `email-change:${userId}:${normalizedEmail}:${code}`,
+      this.env.OTP_HMAC_SECRET,
+    );
     if (!safeEqualHex(otp.codeHash, expectedHash)) {
       await this.repo.incrementOtpAttempts(otp.id);
       throw new AppError(400, 'OTP_INVALID', 'Invalid verification code.');

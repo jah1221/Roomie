@@ -164,7 +164,7 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use('/auth', createAuthRouter(authService, { requestOtpLimiter, verifyOtpLimiter }));
-  app.use('/me', createMeRouter(authService, requireAuth));
+  app.use('/me', createMeRouter(authService, requireAuth, { requestOtpLimiter, verifyOtpLimiter }));
   app.get('/households/managed', requireAuth, async (req, res, next) => {
     try {
       const authReq = req as typeof req & { auth?: { userId: string } };

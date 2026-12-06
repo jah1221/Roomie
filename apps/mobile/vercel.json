@@ -1,5 +1,5 @@
 {
-  "buildCommand": "cd ../.. && pnpm install --frozen-lockfile && pnpm --filter @roomie/mobile run build:web",
+  "buildCommand": "cd ../.. && pnpm install --frozen-lockfile && pnpm --filter @roomie/shared run build && pnpm --filter @roomie/mobile run build:web",
   "outputDirectory": "dist",
   "rewrites": [
     {

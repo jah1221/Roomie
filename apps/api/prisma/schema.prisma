@@ -113,6 +113,7 @@ model User {
   deletedAt   DateTime?
 
   sessions           Session[]
+  trustedDevices     TrustedDevice[]
   memberships        HouseholdMember[]
   createdInvites     HouseholdInvite[]
   availabilityBlocks AvailabilityBlock[]
@@ -150,16 +151,33 @@ model Session {
   @@map("sessions")
 }
 
+model TrustedDevice {
+  id         String   @id @default(cuid())
+  userId     String
+  deviceId   String
+  tokenHash  String
+  expiresAt  DateTime
+  lastUsedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@index([userId])
+  @@map("trusted_devices")
+}
+
 model Household {
-  id           String          @id @default(cuid())
-  name         String
-  description  String?
-  icon         String?
-  timezone     String          @default("Asia/Manila")
-  weekStartDay Int             @default(1)
-  status       HouseholdStatus @default(ACTIVE)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  id                         String          @id @default(cuid())
+  name                       String
+  description                String?
+  icon                       String?
+  timezone                   String          @default("Asia/Manila")
+  weekStartDay               Int             @default(1)
+  status                     HouseholdStatus @default(ACTIVE)
+  lastMonthlyCheckNotifiedAt DateTime?
+  createdAt                  DateTime        @default(now())
+  updatedAt                  DateTime        @updatedAt
 
   members            HouseholdMember[]
   invites            HouseholdInvite[]

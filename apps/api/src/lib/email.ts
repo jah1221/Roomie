@@ -50,6 +50,43 @@ export class ResendEmailSender implements EmailSender {
   }
 }
 
+export class BrevoEmailSender implements EmailSender {
+  constructor(
+    private readonly apiKey: string,
+    private readonly from: string,
+  ) {}
+
+  private parseSender(): { name: string; email: string } {
+    const match = this.from.trim().match(/^(.+?)\s*<([^>]+)>$/);
+    if (match) {
+      return { name: match[1].trim(), email: match[2].trim() };
+    }
+    return { name: 'Roomie', email: this.from.trim() };
+  }
+
+  async send(message: EmailMessage): Promise<void> {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': this.apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: this.parseSender(),
+        to: [{ email: message.to }],
+        subject: message.subject,
+        textContent: message.text,
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Brevo email delivery failed (${res.status}): ${body}`);
+    }
+  }
+}
+
 export class GmailSmtpEmailSender implements EmailSender {
   private readonly transporter: nodemailer.Transporter;
 
@@ -121,6 +158,9 @@ export function createEmailSender(env: ApiEnv): EmailSender {
       env.GMAIL_APP_PASSWORD,
       env.EMAIL_FROM || `Roomie <${env.GMAIL_USER}>`,
     );
+  }
+  if (env.EMAIL_PROVIDER === 'brevo' && env.BREVO_API_KEY) {
+    return new BrevoEmailSender(env.BREVO_API_KEY, env.EMAIL_FROM);
   }
   if (env.EMAIL_PROVIDER === 'resend' && env.RESEND_API_KEY) {
     return new ResendEmailSender(env.RESEND_API_KEY, env.EMAIL_FROM);

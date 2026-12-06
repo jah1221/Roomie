@@ -18,8 +18,10 @@ services:
       - key: CORS_ORIGINS
         sync: false
       - key: EMAIL_PROVIDER
-        value: gmail
+        value: brevo
       - key: EMAIL_FROM
+        sync: false
+      - key: BREVO_API_KEY
         sync: false
       - key: GMAIL_USER
         sync: false

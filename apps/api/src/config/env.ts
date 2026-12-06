@@ -14,8 +14,9 @@ const EnvSchema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(30),
   CORS_ORIGINS: z.string().optional(),
-  EMAIL_PROVIDER: z.enum(['console', 'resend', 'gmail', 'smtp']).default('console'),
+  EMAIL_PROVIDER: z.enum(['console', 'resend', 'brevo', 'gmail', 'smtp']).default('console'),
   RESEND_API_KEY: z.string().optional(),
+  BREVO_API_KEY: z.string().optional(),
   GMAIL_USER: z.string().optional(),
   GMAIL_APP_PASSWORD: z.string().optional(),
   SMTP_HOST: z.string().optional(),
@@ -32,7 +33,11 @@ const EnvSchema = z.object({
 export type ApiEnv = z.infer<typeof EnvSchema>;
 
 export function loadEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
-  const env = EnvSchema.parse(source);
+  const sanitized: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(source)) {
+    sanitized[key] = typeof value === 'string' ? value.trim() : value;
+  }
+  const env = EnvSchema.parse(sanitized);
   if (env.NODE_ENV === 'production') {
     if (env.JWT_SECRET === DEV_JWT_DEFAULT) {
       throw new Error('JWT_SECRET must be set to a strong production secret when NODE_ENV=production.');

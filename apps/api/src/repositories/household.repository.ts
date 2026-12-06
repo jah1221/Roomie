@@ -11,6 +11,7 @@ export interface HouseholdRecord {
   timezone: string;
   weekStartDay: number;
   status: 'ACTIVE' | 'ARCHIVED';
+  lastMonthlyCheckNotifiedAt?: Date | null;
   createdAt: Date;
 }
 
@@ -132,6 +133,7 @@ export interface HouseholdRepository {
       icon?: string | null;
       timezone?: string;
       weekStartDay?: number;
+      lastMonthlyCheckNotifiedAt?: Date | null;
     },
   ): Promise<HouseholdRecord>;
 
@@ -394,6 +396,7 @@ export class PrismaHouseholdRepository implements HouseholdRepository {
       icon?: string | null;
       timezone?: string;
       weekStartDay?: number;
+      lastMonthlyCheckNotifiedAt?: Date | null;
     },
   ): Promise<HouseholdRecord> {
     return this.prisma.household.update({
@@ -838,6 +841,7 @@ export class InMemoryHouseholdRepository implements HouseholdRepository {
       icon?: string | null;
       timezone?: string;
       weekStartDay?: number;
+      lastMonthlyCheckNotifiedAt?: Date | null;
     },
   ): Promise<HouseholdRecord> {
     const h = this.households.get(householdId);

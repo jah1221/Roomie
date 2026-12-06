@@ -24,6 +24,39 @@ const GeneratePlanRequestSchema = z.object({
   approvalDeadlineAt: z.string().datetime().optional(),
 });
 
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function formatIsoDate(date: Date): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function serializeProofPhotoUrls(urls: string[]): string | null {
+  const clean = urls.filter((u) => typeof u === 'string' && u.trim().length > 0).slice(0, 3);
+  if (clean.length === 0) return null;
+  if (clean.length === 1) return clean[0];
+  return JSON.stringify(clean);
+}
+
+function parseProofPhotoUrls(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((u): u is string => typeof u === 'string' && u.length > 0).slice(0, 3);
+      }
+    } catch {
+      // Fall through to single URL
+    }
+  }
+  return [trimmed];
+}
+
 function previousThreeWeeks(weekStartDate: string): string[] {
   return [
     addDaysIso(weekStartDate, -21).isoDate,
@@ -39,17 +72,126 @@ export class PlanService {
     private readonly scheduleRepo: ScheduleRepository,
   ) {}
 
-  async generatePlan(userId: string, householdId: string, rawInput: unknown) {
-    const caller = await this.requireActiveMember(userId, householdId);
-    if (caller.role !== 'ADMIN') {
-      throw new AppError(
-        403,
-        'ADMIN_REQUIRED',
-        'Only the household homeowner/admin can generate weekly chore plans.',
+  /**
+   * Checks whether 30+ days have elapsed since household creation or last monthly check-in.
+   * Sends a single app-native notification to active homeowners when due.
+   */
+  async checkMonthlyInspectionDue(householdId: string, now: Date = new Date()): Promise<boolean> {
+    const household = await this.householdRepo.findHouseholdById(householdId);
+    if (!household || household.status !== 'ACTIVE') return false;
+
+    const baseline = household.lastMonthlyCheckNotifiedAt ?? household.createdAt;
+    if (now.getTime() - baseline.getTime() < THIRTY_DAYS_MS) {
+      return false;
+    }
+
+    const activeMembers = await this.householdRepo.listMembers(householdId, 'ACTIVE');
+    const admins = activeMembers.filter((m) => m.role === 'ADMIN');
+    if (admins.length > 0) {
+      await this.householdRepo.createNotifications(
+        admins.map((admin) => ({
+          userId: admin.userId,
+          householdId,
+          type: 'MONTHLY_CHECKIN',
+          title: `Monthly unit check-in: ${household.name}`,
+          body: `A full month has passed — check the current cleanliness state and photo proofs for ${household.name}.`,
+          deepLink: '/unit-monitor',
+        })),
       );
     }
-    const input = GeneratePlanRequestSchema.parse(rawInput);
 
+    await this.householdRepo.updateHousehold(householdId, {
+      lastMonthlyCheckNotifiedAt: now,
+    });
+    return true;
+  }
+
+  /**
+   * Automatically rolls over a finished 7-day weekly plan:
+   * 1. Flags unfinished assignments as OVERDUE (0 pts awarded -> fairness auto-balances).
+   * 2. Marks the finished plan as EXPIRED.
+   * 3. Auto-generates a fresh 7-day weekly plan starting today (PENDING_APPROVAL).
+   * 4. Notifies tenants & homeowners of the rollover and any unfinished chores.
+   */
+  async ensureWeeklyRollover(householdId: string, now: Date = new Date()) {
+    const plans = await this.planRepo.listHouseholdPlans(householdId);
+    const latest = plans[0];
+    if (!latest) return { rolledOver: false, missedCount: 0 };
+    if (latest.status !== 'ACTIVE' && latest.status !== 'PENDING_APPROVAL') {
+      return { rolledOver: false, missedCount: 0 };
+    }
+
+    const todayIso = formatIsoDate(now);
+    const weekEndIso = addDaysIso(latest.weekStartDate, 7).isoDate;
+    const weekWindowElapsed = todayIso >= weekEndIso;
+    const planAgeElapsed = now.getTime() - latest.createdAt.getTime() >= SEVEN_DAYS_MS;
+
+    if (!weekWindowElapsed || !planAgeElapsed) {
+      return { rolledOver: false, missedCount: 0 };
+    }
+
+    const [assignments, members, chores, household] = await Promise.all([
+      this.planRepo.listPlanAssignments(latest.id),
+      this.householdRepo.listMembers(householdId, 'ACTIVE'),
+      this.householdRepo.listChores(householdId),
+      this.householdRepo.findHouseholdById(householdId),
+    ]);
+
+    const unfinished = assignments.filter(
+      (a) => a.status === 'ASSIGNED' || a.status === 'PROPOSED' || a.status === 'UNRESOLVED',
+    );
+    await Promise.all(
+      unfinished.map((a) => this.planRepo.updateAssignment(a.id, { status: 'OVERDUE' })),
+    );
+    await this.planRepo.updatePlanStatus(latest.id, 'EXPIRED');
+
+    const participatingMembers = members.filter((m) => m.participatesInChores);
+    if (participatingMembers.length === 0 || chores.length === 0) {
+      return { rolledOver: true, missedCount: unfinished.length };
+    }
+
+    const admin = members.find((m) => m.role === 'ADMIN') ?? participatingMembers[0];
+    const generated = await this.generatePlanInternal(admin.userId, householdId, {
+      weekStartDate: todayIso,
+      approvalDeadlineAt: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+    });
+
+    const missedHeavyCount = unfinished.filter((a) => a.effortPointsSnapshot >= 3).length;
+    const missedSummary =
+      unfinished.length > 0
+        ? ` ${unfinished.length} chore${unfinished.length === 1 ? '' : 's'} from last week ${unfinished.length === 1 ? 'was' : 'were'} unfinished${missedHeavyCount > 0 ? ` (${missedHeavyCount} heavy)` : ''} and flagged for follow-up.`
+        : ' Every chore from last week was completed!';
+
+    const admins = members.filter((m) => m.role === 'ADMIN');
+    await this.householdRepo.createNotifications([
+      ...participatingMembers.map((m) => ({
+        userId: m.userId,
+        householdId,
+        type: 'WEEKLY_ROLLOVER',
+        title: 'New weekly chore plan ready',
+        body: `Last week ended.${missedSummary} Review and approve this week's new assignments.`,
+        deepLink: '/(dorm)/fairness',
+      })),
+      ...admins
+        .filter((a) => !participatingMembers.some((p) => p.userId === a.userId))
+        .map((a) => ({
+          userId: a.userId,
+          householdId,
+          type: 'WEEKLY_ROLLOVER',
+          title: `Weekly plan rolled over: ${household?.name ?? 'Unit'}`,
+          body: `A new weekly plan was auto-generated for ${household?.name ?? 'your unit'}.${missedSummary}`,
+          deepLink: '/unit-monitor',
+        })),
+    ]);
+
+    return { rolledOver: true, missedCount: unfinished.length, newPlanId: generated.plan.id };
+  }
+
+  private async generatePlanInternal(
+    actorUserId: string,
+    householdId: string,
+    input: { weekStartDate: string; approvalDeadlineAt?: string },
+  ) {
     const prevWeeks = previousThreeWeeks(input.weekStartDate);
     const [members, chores, allBlocks, allExceptions, completions] = await Promise.all([
       this.householdRepo.listMembers(householdId, 'ACTIVE'),
@@ -132,7 +274,7 @@ export class PlanService {
       householdId,
       weekStartDate: input.weekStartDate,
       approvalDeadlineAt,
-      createdByUserId: userId,
+      createdByUserId: actorUserId,
       assignments: engineOutput.assignments.map((a) => ({
         choreId: a.choreId,
         assignedMemberId: a.assignedMemberId,
@@ -142,6 +284,26 @@ export class PlanService {
         conflictReason: a.conflictReason ?? null,
       })),
     });
+
+    return { plan, assignments, engineOutput, members };
+  }
+
+  async generatePlan(userId: string, householdId: string, rawInput: unknown) {
+    const caller = await this.requireActiveMember(userId, householdId);
+    if (caller.role !== 'ADMIN') {
+      throw new AppError(
+        403,
+        'ADMIN_REQUIRED',
+        'Only the household homeowner/admin can generate weekly chore plans.',
+      );
+    }
+    const input = GeneratePlanRequestSchema.parse(rawInput);
+
+    const { plan, assignments, engineOutput, members } = await this.generatePlanInternal(
+      userId,
+      householdId,
+      input,
+    );
 
     const participatingMembers = members.filter((m) => m.participatesInChores);
     await this.householdRepo.createNotifications(
@@ -170,6 +332,10 @@ export class PlanService {
     const units = await Promise.all(
       adminMemberships.map(async (membership) => {
         const hid = membership.householdId;
+        await Promise.all([
+          this.checkMonthlyInspectionDue(hid),
+          this.ensureWeeklyRollover(hid),
+        ]);
         const [household, activeMembers, pendingMembers, chores, invite, plans, completions] =
           await Promise.all([
             this.householdRepo.findHouseholdById(hid),
@@ -189,6 +355,13 @@ export class PlanService {
         const completedAssignments = assignments.filter((a) => a.status === 'COMPLETED').length;
         const choreById = new Map(chores.map((c) => [c.id, c]));
         const assignmentById = new Map(assignments.map((a) => [a.id, a]));
+        const memberNameById = new Map(
+          activeMembers.map((m) => [m.id, m.displayName?.trim() || 'Tenant']),
+        );
+
+        const monthlyCheckDue =
+          household.lastMonthlyCheckNotifiedAt != null &&
+          Date.now() - household.lastMonthlyCheckNotifiedAt.getTime() < 3 * 24 * 60 * 60 * 1000;
 
         const evidences = completions
           .filter((c) => Boolean(c.proofPhotoUrl) || Boolean(c.note))
@@ -196,6 +369,7 @@ export class PlanService {
           .map((c) => {
             const asg = assignmentById.get(c.assignmentId);
             const chore = asg ? choreById.get(asg.choreId) : undefined;
+            const urls = parseProofPhotoUrls(c.proofPhotoUrl);
             return {
               id: c.id,
               householdId: hid,
@@ -203,9 +377,11 @@ export class PlanService {
               assignmentId: c.assignmentId,
               choreTitle: chore?.title ?? 'Shared Cleaning',
               completedByMemberId: c.completedByMemberId,
+              completedByName: memberNameById.get(c.completedByMemberId) ?? 'Tenant',
               completedAt: c.completedAt.toISOString(),
               pointsAwarded: c.pointsAwarded,
-              proofPhotoUrl: c.proofPhotoUrl,
+              proofPhotoUrl: urls[0] ?? null,
+              proofPhotoUrls: urls,
               note: c.note,
             };
           });
@@ -221,6 +397,7 @@ export class PlanService {
           planStatus: latestPlan?.status ?? 'NONE',
           totalAssignments,
           completedAssignments,
+          monthlyCheckDue,
           evidences,
         };
       }),
@@ -236,24 +413,49 @@ export class PlanService {
 
   async getLatestPlan(userId: string, householdId: string) {
     await this.requireActiveMember(userId, householdId);
+    await Promise.all([
+      this.checkMonthlyInspectionDue(householdId),
+      this.ensureWeeklyRollover(householdId),
+    ]);
     const plans = await this.planRepo.listHouseholdPlans(householdId);
     const latest = plans[0];
     if (!latest) {
-      return { plan: null, assignments: [], approvals: [] };
+      return { plan: null, assignments: [], approvals: [], previousWeekMissed: [] };
     }
-    const [assignments, approvals, completions] = await Promise.all([
+    const previousExpiredPlan = plans.find((p) => p.id !== latest.id && p.status === 'EXPIRED');
+    const [assignments, approvals, completions, prevAssignments, chores] = await Promise.all([
       this.planRepo.listPlanAssignments(latest.id),
       this.planRepo.listPlanApprovals(latest.id, latest.version),
       this.planRepo.listHouseholdCompletions(householdId),
+      previousExpiredPlan
+        ? this.planRepo.listPlanAssignments(previousExpiredPlan.id)
+        : Promise.resolve([]),
+      this.householdRepo.listChores(householdId),
     ]);
+    const choreTitleById = new Map(chores.map((c) => [c.id, c.title]));
     const completionByAssignment = new Map(completions.map((c) => [c.assignmentId, c]));
+    const previousWeekMissed = prevAssignments
+      .filter((a) => a.status === 'OVERDUE')
+      .map((a) => ({
+        id: a.id,
+        choreId: a.choreId,
+        choreTitle: choreTitleById.get(a.choreId) ?? 'Shared Cleaning',
+        assignedMemberId: a.assignedMemberId,
+        dueDate: a.dueDate,
+        effortPoints: a.effortPointsSnapshot,
+      }));
     return {
       plan: latest,
-      assignments: assignments.map((a) => ({
-        ...a,
-        proofPhotoUrl: completionByAssignment.get(a.id)?.proofPhotoUrl ?? null,
-      })),
+      assignments: assignments.map((a) => {
+        const urls = parseProofPhotoUrls(completionByAssignment.get(a.id)?.proofPhotoUrl);
+        return {
+          ...a,
+          proofPhotoUrl: urls[0] ?? null,
+          proofPhotoUrls: urls,
+        };
+      }),
       approvals,
+      previousWeekMissed,
     };
   }
 
@@ -754,12 +956,19 @@ export class PlanService {
       throw new AppError(409, 'ALREADY_COMPLETED', 'This chore has already been marked as done.');
     }
 
+    const submittedUrls =
+      input.proofPhotoUrls && input.proofPhotoUrls.length > 0
+        ? input.proofPhotoUrls.slice(0, 3)
+        : input.proofPhotoUrl
+          ? [input.proofPhotoUrl]
+          : [];
+
     const result = await this.planRepo.completeAssignmentAtomically({
       assignmentId: assignment.id,
       completedByMemberId: member.id,
       creditedWeekStart: plan.weekStartDate,
       pointsAwarded: assignment.effortPointsSnapshot,
-      proofPhotoUrl: input.proofPhotoUrl ?? null,
+      proofPhotoUrl: serializeProofPhotoUrls(submittedUrls),
       note: input.note ?? null,
     });
 

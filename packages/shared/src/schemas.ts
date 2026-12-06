@@ -219,6 +219,7 @@ export type CreateScheduleExceptionInput = z.infer<typeof CreateScheduleExceptio
 
 export const CompleteAssignmentSchema = z.object({
   proofPhotoUrl: z.string().url().nullable().optional(),
+  proofPhotoUrls: z.array(z.string().url()).max(3).optional(),
   note: z.string().trim().max(240).nullable().optional(),
 });
 export type CompleteAssignmentInput = z.infer<typeof CompleteAssignmentSchema>;

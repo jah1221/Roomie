@@ -125,6 +125,7 @@ export interface MobileAssignment {
   status: 'PROPOSED' | 'ASSIGNED' | 'COMPLETED' | 'UNRESOLVED';
   conflictReason?: string | null;
   proofPhotoUri?: string | null;
+  proofPhotoUris?: string[];
 }
 
 export interface ReassignCandidate {
@@ -176,6 +177,7 @@ export interface ManagedUnitSummary {
   planStatus: string;
   totalAssignments: number;
   completedAssignments: number;
+  monthlyCheckDue?: boolean;
 }
 
 export interface CompletionEvidenceItem {
@@ -185,10 +187,22 @@ export interface CompletionEvidenceItem {
   assignmentId: string;
   choreTitle: string;
   completedByMemberId: string;
+  completedByName?: string;
   completedAt: string;
   pointsAwarded: number;
   proofPhotoUrl: string | null;
+  proofPhotoUrls?: string[];
   note: string | null;
+}
+
+export interface PreviousWeekMissedItem {
+  id: string;
+  choreId: string;
+  choreTitle: string;
+  assignedMemberId: string | null;
+  dueDate: string;
+  dueLabel: string;
+  effortPoints: number;
 }
 
 export interface MobileHouseholdState {
@@ -209,6 +223,7 @@ export interface MobileHouseholdState {
   aiPreviewBlocks: MobileScheduleBlock[] | null;
   exceptions: MobileBusyException[];
   assignments: MobileAssignment[];
+  previousWeekMissed: PreviousWeekMissedItem[];
   reassignmentRequests: MobileReassignmentRequest[];
   notifications: MobileNotification[];
 }
@@ -255,7 +270,7 @@ interface WorkspaceContextValue {
   removeMember: (memberId: string) => Promise<{ unresolvedAssignmentsCount: number }>;
   markAssignmentDone: (
     assignmentId: string,
-    proofPhoto?: UploadablePhoto | null,
+    proofPhotos?: UploadablePhoto | UploadablePhoto[] | null,
   ) => Promise<void>;
   getReassignCandidates: (assignmentId: string) => Promise<ReassignCandidatesResult>;
   deferAssignmentToDate: (
@@ -436,6 +451,7 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
           aiPreviewBlocks: null,
           exceptions: [],
           assignments: [],
+          previousWeekMissed: [],
           reassignmentRequests: [],
           notifications: [],
         });
@@ -465,7 +481,12 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
         roomieApi.getHouseholdAvailabilitySummary(token, hid).catch(() => ({ members: [] })) as Promise<{
           members: Array<{ memberId: string; hasSubmittedAvailability: boolean }>;
         }>,
-        roomieApi.getLatestPlan(token, hid).catch(() => ({ plan: null, assignments: [], approvals: [] })) as Promise<{
+        roomieApi.getLatestPlan(token, hid).catch(() => ({
+          plan: null,
+          assignments: [],
+          approvals: [],
+          previousWeekMissed: [],
+        })) as Promise<{
           plan: { id: string; status: 'PENDING_APPROVAL' | 'ACTIVE' | 'EXPIRED' } | null;
           assignments: Array<{
             id: string;
@@ -476,8 +497,17 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
             status: 'PROPOSED' | 'ASSIGNED' | 'COMPLETED' | 'OVERDUE' | 'UNRESOLVED' | 'SKIPPED';
             conflictReason?: string | null;
             proofPhotoUrl?: string | null;
+            proofPhotoUrls?: string[];
           }>;
           approvals: Array<{ memberId: string; decision: string }>;
+          previousWeekMissed?: Array<{
+            id: string;
+            choreId: string;
+            choreTitle: string;
+            assignedMemberId: string | null;
+            dueDate: string;
+            effortPoints: number;
+          }>;
         }>,
         roomieApi.getHouseholdFairness(token, hid, mondayIso).catch(() => ({ fairness: [] })) as Promise<{
           fairness: Array<{ memberId: string; fourWeekActualPlusPlanned: number }>;
@@ -546,6 +576,12 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
                   : 'PROPOSED',
           conflictReason: a.conflictReason ?? null,
           proofPhotoUri: a.proofPhotoUrl ?? null,
+          proofPhotoUris:
+            a.proofPhotoUrls && a.proofPhotoUrls.length > 0
+              ? a.proofPhotoUrls
+              : a.proofPhotoUrl
+                ? [a.proofPhotoUrl]
+                : [],
         };
       });
 
@@ -592,6 +628,10 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
             privateNote: e.privateNote ?? '',
           })),
           assignments: mappedAssignments,
+          previousWeekMissed: (planData.previousWeekMissed ?? []).map((m) => ({
+            ...m,
+            dueLabel: formatDueDateWithDay(m.dueDate),
+          })),
           reassignmentRequests: (changeReqData.changeRequests ?? [])
             .filter((r) => r.status !== 'EXPIRED')
             .map((r) => ({
@@ -829,19 +869,26 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
 
   const markAssignmentDone: WorkspaceContextValue['markAssignmentDone'] = async (
     assignmentId,
-    proofPhoto = null,
+    proofPhotos = null,
   ) => {
     const authToken = requireToken();
-    let uploadedUrl: string | null = null;
-    if (proofPhoto?.base64Data) {
+    const list = Array.isArray(proofPhotos)
+      ? proofPhotos.slice(0, 3)
+      : proofPhotos
+        ? [proofPhotos]
+        : [];
+    const uploadedUrls: string[] = [];
+    for (const photo of list) {
+      if (!photo?.base64Data) continue;
       const uploaded = await roomieApi.uploadProofPhoto(authToken, {
-        mimeType: proofPhoto.mimeType,
-        base64Data: proofPhoto.base64Data,
+        mimeType: photo.mimeType,
+        base64Data: photo.base64Data,
       });
-      uploadedUrl = uploaded.url;
+      uploadedUrls.push(uploaded.url);
     }
     await roomieApi.completeAssignment(authToken, assignmentId, {
-      proofPhotoUrl: uploadedUrl,
+      proofPhotoUrl: uploadedUrls[0] ?? null,
+      proofPhotoUrls: uploadedUrls,
     });
     await refreshWorkspace();
   };

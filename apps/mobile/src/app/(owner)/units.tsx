@@ -82,7 +82,8 @@ function buildCurrentWeekDays() {
 }
 
 export default function OwnerUnitsScreen() {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const { state: authState } = useAuth();
   const { managedUnits, evidences, refreshWorkspace, selectHousehold } = useRoomieWorkspace();
   const [openingUnitId, setOpeningUnitId] = useState<string | null>(null);
@@ -138,7 +139,11 @@ export default function OwnerUnitsScreen() {
     <AppScreen tabbed wide contentContainerStyle={styles.container}>
       {/* Greeting Top Bar */}
       <View style={styles.greetingBar}>
-        <View style={styles.greetingLeft}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open Account Settings"
+          onPress={() => router.push('/account-settings')}
+          style={({ pressed }) => [styles.greetingLeft, pressed && { opacity: 0.78 }]}>
           <UserAvatar
             displayName={displayName}
             avatarId={authState.user?.avatarId}
@@ -153,7 +158,7 @@ export default function OwnerUnitsScreen() {
               Welcome Back • {managedUnits.length} unit{managedUnits.length === 1 ? '' : 's'}
             </Text>
           </View>
-        </View>
+        </Pressable>
 
         <View style={styles.topIconRow}>
           <NotificationBellButton />
@@ -165,14 +170,19 @@ export default function OwnerUnitsScreen() {
       )}
 
       {/* Hero Expandable Calendar Card */}
-      <Card variant="highlight" style={styles.heroCard}>
+      <Card
+        variant="highlight"
+        style={[
+          styles.heroCard,
+          { backgroundColor: colors.surfaceHighlight, borderColor: colors.clayBorder },
+        ]}>
         <View style={styles.heroHeader}>
           <View style={styles.heroTitleRow}>
             <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
               Check your{' '}
             </Text>
             <View style={styles.highlightWrap}>
-              <View style={styles.highlightBar} />
+              <View style={[styles.highlightBar, { backgroundColor: colors.highlightUnderline }]} />
               <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
                 units
               </Text>
@@ -219,7 +229,16 @@ export default function OwnerUnitsScreen() {
               onPress={() => setFilter(item.key)}
               style={[
                 styles.filterPill,
-                active ? [styles.filterPillActive, webYellowPillShadow] : [styles.filterPillIdle, webPillShadow],
+                active
+                  ? [
+                      styles.filterPillActive,
+                      { backgroundColor: colors.primary, borderColor: colors.primaryPressed },
+                      !isDark && webYellowPillShadow,
+                    ]
+                  : [
+                      { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+                      !isDark && webPillShadow,
+                    ],
               ]}>
               <SymbolView
                 name={item.icon}
@@ -263,24 +282,29 @@ export default function OwnerUnitsScreen() {
           const isOpening = openingUnitId === unit.id;
 
           return (
-            <Card key={unit.id} style={styles.unitCard}>
+            <Card key={unit.id} style={[styles.unitCard, { backgroundColor: colors.card }]}>
               <View style={styles.rowBetween}>
-                <StatusChip
-                  label={
-                    unit.planStatus === 'ACTIVE'
-                      ? 'Active Plan'
-                      : unit.planStatus === 'PENDING_APPROVAL'
-                        ? 'Pending Approval'
-                        : 'No Plan Yet'
-                  }
-                  tone={
-                    unit.planStatus === 'ACTIVE'
-                      ? 'success'
-                      : unit.planStatus === 'PENDING_APPROVAL'
-                        ? 'warning'
-                        : 'neutral'
-                  }
-                />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <StatusChip
+                    label={
+                      unit.planStatus === 'ACTIVE'
+                        ? 'Active Plan'
+                        : unit.planStatus === 'PENDING_APPROVAL'
+                          ? 'Pending Approval'
+                          : 'No Plan Yet'
+                    }
+                    tone={
+                      unit.planStatus === 'ACTIVE'
+                        ? 'success'
+                        : unit.planStatus === 'PENDING_APPROVAL'
+                          ? 'warning'
+                          : 'neutral'
+                    }
+                  />
+                  {unit.monthlyCheckDue && (
+                    <StatusChip label="30-Day Check-In" tone="warning" />
+                  )}
+                </View>
                 <Text style={[typography.caption, styles.tabular, { color: colors.textSecondary }]}>
                   {pct}% done
                 </Text>
@@ -296,7 +320,7 @@ export default function OwnerUnitsScreen() {
               </View>
 
               <View style={styles.metaPillRow}>
-                <View style={styles.metaPill}>
+                <View style={[styles.metaPill, { backgroundColor: colors.surfaceSubtle }]}>
                   <SymbolView
                     name={{ ios: 'checklist', android: 'checklist', web: 'checklist' }}
                     tintColor={colors.textSecondary}
@@ -314,7 +338,10 @@ export default function OwnerUnitsScreen() {
                     onPress={() => void handleShareCode(unit.id, unit.name, unit.inviteCode)}
                     style={({ pressed }) => [
                       styles.metaPill,
-                      copiedUnitId === unit.id && { backgroundColor: '#DCFCE7' },
+                      { backgroundColor: colors.surfaceSubtle },
+                      copiedUnitId === unit.id && {
+                        backgroundColor: isDark ? '#1D3326' : '#DCFCE7',
+                      },
                       pressed && styles.pressed,
                     ]}>
                     <SymbolView
@@ -323,14 +350,27 @@ export default function OwnerUnitsScreen() {
                           ? { ios: 'checkmark', android: 'check', web: 'check' }
                           : { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' }
                       }
-                      tintColor={copiedUnitId === unit.id ? '#15803D' : '#8F6210'}
+                      tintColor={
+                        copiedUnitId === unit.id
+                          ? isDark
+                            ? '#86EFAC'
+                            : '#15803D'
+                          : colors.warningText
+                      }
                       size={13}
                     />
                     <Text
                       selectable
                       style={[
                         typography.caption,
-                        { color: copiedUnitId === unit.id ? '#15803D' : '#8F6210' },
+                        {
+                          color:
+                            copiedUnitId === unit.id
+                              ? isDark
+                                ? '#86EFAC'
+                                : '#15803D'
+                              : colors.warningText,
+                        },
                       ]}>
                       {copiedUnitId === unit.id ? 'Copied!' : `Code: ${unit.inviteCode}`}
                     </Text>
@@ -346,7 +386,8 @@ export default function OwnerUnitsScreen() {
                 onPress={() => void handleOpenUnit(unit.id, unit.adminParticipatesInChores)}
                 style={({ pressed }) => [
                   styles.goldenBar,
-                  webYellowPillShadow,
+                  { backgroundColor: colors.primary },
+                  !isDark && webYellowPillShadow,
                   pressed && styles.pressed,
                 ]}>
                 <View style={styles.memberCluster}>

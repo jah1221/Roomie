@@ -52,7 +52,8 @@ function getInitials(name: string): string {
 }
 
 export default function UnitMonitorScreen() {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const {
     household,
     loading,
@@ -215,7 +216,12 @@ export default function UnitMonitorScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back to All Units"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/(owner)/units'))}
-          style={({ pressed }) => [styles.circleBtn, webPillShadow, pressed && styles.pressed]}>
+          style={({ pressed }) => [
+            styles.circleBtn,
+            { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+            !isDark && webPillShadow,
+            pressed && styles.pressed,
+          ]}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
             tintColor={colors.text}
@@ -229,7 +235,12 @@ export default function UnitMonitorScreen() {
           accessibilityRole="button"
           accessibilityLabel="Refresh unit"
           onPress={() => void refreshWorkspace(household.id)}
-          style={({ pressed }) => [styles.circleBtn, webPillShadow, pressed && styles.pressed]}>
+          style={({ pressed }) => [
+            styles.circleBtn,
+            { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+            !isDark && webPillShadow,
+            pressed && styles.pressed,
+          ]}>
           {loading ? (
             <ActivityIndicator size="small" color={colors.text} />
           ) : (
@@ -243,7 +254,12 @@ export default function UnitMonitorScreen() {
       </View>
 
       {/* Hero Summary Header + Circular Progress Ring */}
-      <Card variant="highlight" style={styles.heroCard}>
+      <Card
+        variant="highlight"
+        style={[
+          styles.heroCard,
+          { backgroundColor: colors.surfaceHighlight, borderColor: colors.clayBorder },
+        ]}>
         <View style={styles.heroTopRow}>
           <View style={styles.flex}>
             <Text style={[typography.title, styles.unitHeading, { color: colors.text }]}>
@@ -268,7 +284,8 @@ export default function UnitMonitorScreen() {
           </View>
 
           <View style={styles.progressRing}>
-            <View style={styles.progressRingInner}>
+            <View
+              style={[styles.progressRingInner, { backgroundColor: colors.surfaceHighlight }]}>
               <Text style={[typography.label, styles.tabular, { color: colors.text }]}>
                 {progressPct}%
               </Text>
@@ -289,8 +306,9 @@ export default function UnitMonitorScreen() {
             onPress={() => setShowMembers((prev) => !prev)}
             style={({ pressed }) => [
               styles.infoPillCard,
-              showMembers && styles.infoPillCardActive,
-              webPillShadow,
+              { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+              showMembers && { backgroundColor: colors.warningBg, borderColor: colors.clayBorder },
+              !isDark && webPillShadow,
               pressed && styles.pressed,
             ]}>
             <View style={styles.pillHeaderRow}>
@@ -339,8 +357,12 @@ export default function UnitMonitorScreen() {
             onPress={() => void handleShareCode()}
             style={({ pressed }) => [
               styles.infoPillCard,
-              copiedCode && { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' },
-              webPillShadow,
+              { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+              copiedCode && {
+                backgroundColor: isDark ? '#1D3326' : '#DCFCE7',
+                borderColor: isDark ? '#2E5C42' : '#86EFAC',
+              },
+              !isDark && webPillShadow,
               pressed && styles.pressed,
             ]}>
             <Text style={[typography.caption, { color: copiedCode ? '#15803D' : colors.textSecondary }]}>
@@ -364,7 +386,12 @@ export default function UnitMonitorScreen() {
         </View>
 
         {showMembers && (
-          <View style={[styles.membersDrawer, webPillShadow]}>
+          <View
+            style={[
+              styles.membersDrawer,
+              { backgroundColor: colors.card, borderColor: colors.clayBorder },
+              !isDark && webPillShadow,
+            ]}>
             <View style={styles.rowBetween}>
               <Text style={[typography.label, { color: colors.text }]}>Unit Members</Text>
               <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
@@ -531,7 +558,10 @@ export default function UnitMonitorScreen() {
                       key={group.key}
                       style={[
                         styles.accordionCard,
-                        { borderColor: isOpen ? palette.yellow : colors.border },
+                        {
+                          backgroundColor: colors.surfaceSubtle,
+                          borderColor: isOpen ? palette.yellow : colors.border,
+                        },
                       ]}>
                       <Pressable
                         accessibilityRole="button"
@@ -598,8 +628,17 @@ export default function UnitMonitorScreen() {
                               <View
                                 key={dayLabel}
                                 style={[styles.dayGroupBlock, { borderColor: colors.border }]}>
-                                <View style={styles.dayGroupPill}>
-                                  <Text style={[typography.caption, styles.dayGroupPillText]}>
+                                <View
+                                  style={[
+                                    styles.dayGroupPill,
+                                    { backgroundColor: colors.warningBg },
+                                  ]}>
+                                  <Text
+                                    style={[
+                                      typography.caption,
+                                      styles.dayGroupPillText,
+                                      { color: colors.warningText },
+                                    ]}>
                                     {dayLabel}
                                   </Text>
                                 </View>
@@ -639,32 +678,49 @@ export default function UnitMonitorScreen() {
                                           }
                                         />
                                       </View>
-                                      {assignment.proofPhotoUri && (
-                                        <Pressable
-                                          accessibilityRole="button"
-                                          accessibilityLabel={`Zoom photo proof for ${assignment.choreTitle}`}
-                                          onPress={() =>
-                                            setLightbox({
-                                              uri: assignment.proofPhotoUri!,
-                                              title: assignment.choreTitle,
-                                              subtitle: `${group.label} • ${assignment.dueLabel}`,
-                                            })
-                                          }>
-                                          <Image
-                                            source={{ uri: assignment.proofPhotoUri }}
-                                            style={styles.proofImage}
-                                            contentFit="cover"
-                                            accessibilityLabel={`Photo proof for ${assignment.choreTitle}`}
-                                          />
-                                          <Text
-                                            style={[
-                                              typography.caption,
-                                              { color: colors.textSecondary, marginTop: 4 },
-                                            ]}>
-                                            Tap photo to inspect full screen
-                                          </Text>
-                                        </Pressable>
-                                      )}
+                                      {(() => {
+                                        const proofUris =
+                                          assignment.proofPhotoUris && assignment.proofPhotoUris.length > 0
+                                            ? assignment.proofPhotoUris
+                                            : assignment.proofPhotoUri
+                                              ? [assignment.proofPhotoUri]
+                                              : [];
+                                        if (proofUris.length === 0) return null;
+                                        return (
+                                          <View>
+                                            <View style={proofUris.length > 1 ? styles.proofGrid : undefined}>
+                                              {proofUris.map((uri, idx) => (
+                                                <Pressable
+                                                  key={`${assignment.id}-proof-${idx}`}
+                                                  accessibilityRole="button"
+                                                  accessibilityLabel={`Zoom photo proof ${idx + 1} for ${assignment.choreTitle}`}
+                                                  onPress={() =>
+                                                    setLightbox({
+                                                      uri,
+                                                      title: `${assignment.choreTitle}${proofUris.length > 1 ? ` (${idx + 1}/${proofUris.length})` : ''}`,
+                                                      subtitle: `${group.label} • ${assignment.dueLabel}`,
+                                                    })
+                                                  }
+                                                  style={proofUris.length > 1 ? styles.proofThumbWrap : undefined}>
+                                                  <Image
+                                                    source={{ uri }}
+                                                    style={proofUris.length > 1 ? styles.proofThumb : styles.proofImage}
+                                                    contentFit="cover"
+                                                    accessibilityLabel={`Photo proof ${idx + 1} for ${assignment.choreTitle}`}
+                                                  />
+                                                </Pressable>
+                                              ))}
+                                            </View>
+                                            <Text
+                                              style={[
+                                                typography.caption,
+                                                { color: colors.textSecondary, marginTop: 4 },
+                                              ]}>
+                                              Tap photo to inspect full screen
+                                            </Text>
+                                          </View>
+                                        );
+                                      })()}
                                     </View>
                                   );
                                 })}
@@ -990,6 +1046,9 @@ const styles = StyleSheet.create({
   barTrack: { height: 10, borderRadius: radii.pill, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radii.pill, backgroundColor: palette.yellow },
   proofImage: { width: '100%', height: 180, borderRadius: radii.control, marginTop: spacing.xs },
+  proofGrid: { flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap', marginTop: spacing.xs },
+  proofThumbWrap: { flex: 1, minWidth: 88 },
+  proofThumb: { width: '100%', height: 112, borderRadius: radii.control },
   tabular: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.82, transform: [{ scale: 0.98 }] },
 });

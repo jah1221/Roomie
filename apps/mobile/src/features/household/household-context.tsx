@@ -370,13 +370,45 @@ function getTodayLocalIso(): string {
   return `${y}-${m}-${d}`;
 }
 
+const WORKSPACE_CACHE_PREFIX = 'roomie_workspace_cache_v1:';
+
+interface WorkspaceCacheSnapshot {
+  household: MobileHouseholdState | null;
+  managedUnits: ManagedUnitSummary[];
+  evidences: CompletionEvidenceItem[];
+}
+
+function readWorkspaceCache(userId?: string): WorkspaceCacheSnapshot | null {
+  if (!userId || typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(`${WORKSPACE_CACHE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WorkspaceCacheSnapshot;
+    if (!parsed || !Array.isArray(parsed.managedUnits)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeWorkspaceCache(userId: string | undefined, snapshot: WorkspaceCacheSnapshot): void {
+  if (!userId || typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(`${WORKSPACE_CACHE_PREFIX}${userId}`, JSON.stringify(snapshot));
+  } catch {
+    // Ignore quota/private-mode storage errors
+  }
+}
+
 export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
   const { state: authState, refreshAccessToken } = useAuth();
   const token = authState.accessToken;
+  const userId = authState.user?.id;
   const [household, setHousehold] = useState<MobileHouseholdState | null>(null);
   const [managedUnits, setManagedUnits] = useState<ManagedUnitSummary[]>([]);
   const [evidences, setEvidences] = useState<CompletionEvidenceItem[]>([]);
   const selectedHouseholdIdRef = useRef<string | undefined>(undefined);
+  const loadedUserIdRef = useRef<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -587,7 +619,7 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
 
       setHousehold((prev) => {
         const sameHousehold = prev?.id === hid;
-        return {
+        const nextHousehold: MobileHouseholdState = {
           id: hid,
           name: current.household!.name,
           inviteCode: current.activeInvite?.code ?? (sameHousehold ? prev.inviteCode : '') ?? '',
@@ -657,6 +689,12 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
             read: Boolean(n.readAt),
           })),
         };
+        writeWorkspaceCache(userId, {
+          household: nextHousehold,
+          managedUnits: managed.units ?? [],
+          evidences: managed.evidences ?? [],
+        });
+        return nextHousehold;
       });
     } catch (err) {
       if (err instanceof RoomieApiError && err.status === 401) {
@@ -678,9 +716,25 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
   );
 
   useEffect(() => {
-    if (token) setHydrated(false);
+    if (!token) {
+      loadedUserIdRef.current = undefined;
+      void refreshWorkspace();
+      return;
+    }
+    if (loadedUserIdRef.current !== userId) {
+      loadedUserIdRef.current = userId;
+      const cached = readWorkspaceCache(userId);
+      if (cached) {
+        setHousehold(cached.household);
+        setManagedUnits(cached.managedUnits);
+        setEvidences(cached.evidences);
+        setHydrated(true);
+      } else {
+        setHydrated(false);
+      }
+    }
     void refreshWorkspace();
-  }, [token, refreshWorkspace]);
+  }, [token, userId, refreshWorkspace]);
 
   const requireToken = () => {
     if (!token) throw new Error('Sign in to continue.');

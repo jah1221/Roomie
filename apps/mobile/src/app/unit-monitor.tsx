@@ -9,6 +9,7 @@ import {
   Card,
   ChoreIconBadge,
   ConfirmModal,
+  DashboardSkeleton,
   EmptyState,
   PhotoLightboxModal,
   PrimaryButton,
@@ -82,19 +83,22 @@ export default function UnitMonitorScreen() {
   );
 
   if (!household) {
+    if (loading) {
+      return (
+        <AppScreen wide>
+          <DashboardSkeleton cards={3} compactHeader />
+        </AppScreen>
+      );
+    }
     return (
       <View style={[styles.centerLoading, { backgroundColor: colors.page }]}>
-        {loading ? (
-          <ActivityIndicator size="large" color={colors.text} />
-        ) : (
-          <Card style={styles.card}>
-            <Text style={[typography.heading, { color: colors.text }]}>No unit selected</Text>
-            <PrimaryButton
-              label="Back to All Units"
-              onPress={() => router.replace('/(owner)/units')}
-            />
-          </Card>
-        )}
+        <Card style={styles.card}>
+          <Text style={[typography.heading, { color: colors.text }]}>No unit selected</Text>
+          <PrimaryButton
+            label="Back to All Units"
+            onPress={() => router.replace('/(owner)/units')}
+          />
+        </Card>
       </View>
     );
   }

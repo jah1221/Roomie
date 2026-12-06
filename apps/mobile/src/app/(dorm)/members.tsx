@@ -8,32 +8,16 @@ import {
   Card,
   ConfirmModal,
   PrimaryButton,
-  SegmentedPills,
   StatusChip,
   TextButton,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
-import { ChangeEmailCard } from '@/features/auth/change-email-card';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import { shareInviteCode } from '@/features/pwa/share-invite';
-import {
-  radii,
-  spacing,
-  typography,
-  useRoomieTheme,
-  useThemePreference,
-  type ThemePreference,
-} from '@/theme';
-
-const APPEARANCE_OPTIONS = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
-] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string }>;
+import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function DormMembersScreen() {
   const { colors } = useRoomieTheme();
-  const { preference, setPreference } = useThemePreference();
   const { logout } = useAuth();
   const {
     household,
@@ -191,20 +175,6 @@ export default function DormMembersScreen() {
             </View>
           </View>
         ))}
-      </Card>
-
-      <ChangeEmailCard />
-
-      <Card style={styles.card}>
-        <Text style={[typography.heading, { color: colors.text }]}>Appearance</Text>
-        <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-          Choose your preferred Roomie theme.
-        </Text>
-        <SegmentedPills
-          options={APPEARANCE_OPTIONS}
-          value={preference}
-          onChange={setPreference}
-        />
       </Card>
 
       <Card style={styles.card}>

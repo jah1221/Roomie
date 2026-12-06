@@ -1,37 +1,37 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   AppHeader,
   AppScreen,
   Card,
-  SecondaryButton,
-  SegmentedPills,
+  ConfirmModal,
+  PrimaryButton,
   StatusChip,
   UserAvatar,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
-import { ChangeEmailCard } from '@/features/auth/change-email-card';
 import { useRoomieWorkspace } from '@/features/household/household-context';
-import {
-  spacing,
-  typography,
-  useRoomieTheme,
-  useThemePreference,
-  type ThemePreference,
-} from '@/theme';
-
-const APPEARANCE_OPTIONS = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
-] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string }>;
+import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function OwnerAccountScreen() {
   const { colors } = useRoomieTheme();
-  const { preference, setPreference } = useThemePreference();
   const { state: authState, logout } = useAuth();
   const { managedUnits } = useRoomieWorkspace();
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      router.replace('/');
+    } finally {
+      setLoggingOut(false);
+      setLogoutModalOpen(false);
+    }
+  };
 
   return (
     <AppScreen tabbed wide contentContainerStyle={styles.container}>
@@ -49,61 +49,94 @@ export default function OwnerAccountScreen() {
               avatarId={authState.user?.avatarId}
               avatarBg={authState.user?.avatarBg}
               photoUrl={authState.user?.photoUrl}
-              size={48}
+              size={52}
             />
-            <Text
-              numberOfLines={2}
-              style={[typography.heading, { color: colors.text, flexShrink: 1 }]}>
-              {authState.user?.displayName ?? 'Homeowner'}
-            </Text>
+            <View style={styles.nameCol}>
+              <Text
+                numberOfLines={2}
+                style={[typography.heading, { color: colors.text }]}>
+                {authState.user?.displayName ?? 'Homeowner'}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[typography.caption, { color: colors.textSecondary }]}>
+                {authState.user?.email ?? ''}
+              </Text>
+            </View>
           </View>
-          <StatusChip label={`${managedUnits.length} Unit${managedUnits.length === 1 ? '' : 's'}`} tone="warning" />
+          <StatusChip
+            label={`${managedUnits.length} Unit${managedUnits.length === 1 ? '' : 's'}`}
+            tone="warning"
+          />
         </View>
+
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
           Your dorm units, tenant records, and photo evidences stay saved when you log out.
         </Text>
-        <SecondaryButton
-          label="Edit Profile & Account Settings"
-          onPress={() => router.push('/account-settings')}
-        />
-        <SecondaryButton
-          label="Log Out"
-          onPress={() => {
-            void logout().then(() => router.replace('/'));
-          }}
-        />
+
+        <View style={styles.actions}>
+          <PrimaryButton
+            label="Account Settings"
+            onPress={() => router.push('/account-settings')}
+          />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setLogoutModalOpen(true)}
+            style={({ pressed }) => [
+              styles.logoutBtn,
+              {
+                backgroundColor: colors.dangerBg,
+                borderColor: colors.dangerBorder,
+              },
+              pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
+            ]}>
+            <Text style={[typography.label, { color: colors.dangerText }]}>Log Out</Text>
+          </Pressable>
+        </View>
       </Card>
 
-      <ChangeEmailCard />
-
-      <Card style={styles.card}>
-        <Text style={[typography.heading, { color: colors.text }]}>Appearance</Text>
-        <Text style={[typography.supporting, { color: colors.textSecondary }]}>
-          Switch between warm light clay and cozy dark claymorphism.
-        </Text>
-        <SegmentedPills
-          options={APPEARANCE_OPTIONS}
-          value={preference}
-          onChange={setPreference}
-        />
-      </Card>
+      <ConfirmModal
+        visible={logoutModalOpen}
+        tone="destructive"
+        title="Log out of Roomie?"
+        message="Your dorm units, schedules, and photo proofs stay safely saved. You can sign back in anytime."
+        confirmLabel="Log Out"
+        loading={loggingOut}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => void handleConfirmLogout()}
+      />
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: spacing.xl },
-  card: { gap: spacing.md + 2, padding: spacing.xl },
+  card: { gap: spacing.lg, padding: spacing.xl },
   profileRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     flex: 1,
   },
+  nameCol: {
+    flex: 1,
+    gap: 2,
+  },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  actions: {
+    gap: spacing.sm + 2,
+    paddingTop: spacing.xs,
+  },
+  logoutBtn: {
+    minHeight: 48,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

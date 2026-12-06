@@ -15,6 +15,7 @@ import {
   AppScreen,
   Card,
   ChoreIconBadge,
+  DashboardSkeleton,
   EmptyState,
   ExpandableCalendarStrip,
   PhotoLightboxModal,
@@ -110,7 +111,13 @@ export default function DormHomeScreen() {
     null,
   );
 
-  if (!household) return null;
+  if (!household) {
+    return (
+      <AppScreen tabbed wide>
+        <DashboardSkeleton cards={3} />
+      </AppScreen>
+    );
+  }
 
   const displayName = authState.user?.displayName ?? 'Roomie';
   const memberName = (memberId: string | null) =>

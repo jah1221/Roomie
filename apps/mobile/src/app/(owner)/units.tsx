@@ -14,6 +14,7 @@ import {
 import {
   AppScreen,
   Card,
+  DashboardSkeleton,
   EmptyState,
   ExpandableCalendarStrip,
   PrimaryButton,
@@ -85,7 +86,7 @@ export default function OwnerUnitsScreen() {
   const { colors, mode } = useRoomieTheme();
   const isDark = mode === 'dark';
   const { state: authState } = useAuth();
-  const { managedUnits, evidences, refreshWorkspace, selectHousehold } = useRoomieWorkspace();
+  const { managedUnits, evidences, hydrated, loading, refreshWorkspace, selectHousehold } = useRoomieWorkspace();
   const [openingUnitId, setOpeningUnitId] = useState<string | null>(null);
   const [copiedUnitId, setCopiedUnitId] = useState<string | null>(null);
   const [openError, setOpenError] = useState('');
@@ -96,6 +97,14 @@ export default function OwnerUnitsScreen() {
       void refreshWorkspace();
     }, [refreshWorkspace]),
   );
+
+  if ((!hydrated || loading) && managedUnits.length === 0) {
+    return (
+      <AppScreen tabbed wide>
+        <DashboardSkeleton cards={2} />
+      </AppScreen>
+    );
+  }
 
   const displayName = authState.user?.displayName ?? 'Homeowner';
   const totalTenants = managedUnits.reduce((sum, u) => sum + u.activeMembersCount, 0);

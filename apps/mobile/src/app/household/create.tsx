@@ -6,7 +6,6 @@ import {
   AppScreen,
   Card,
   PrimaryButton,
-  SegmentedPills,
   TextField,
 } from '@/components/ui';
 import { AuthHeader, authStyles } from '@/features/auth/auth-shared';
@@ -18,7 +17,8 @@ import { RoomieApiError } from '@/services/api-client';
 import { palette, radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 export default function CreateHouseholdScreen() {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const { createHousehold } = useRoomieWorkspace();
 
   const [name, setName] = useState('');
@@ -84,22 +84,47 @@ export default function CreateHouseholdScreen() {
         />
 
         <View style={[styles.section, { borderColor: colors.border }]}>
-          <Text style={[typography.label, { color: colors.text }]}>
-            Are you living inside this unit?
-          </Text>
-          <SegmentedPills
-            options={[
-              { value: 'OUTSIDE', label: 'No — Manage Only' },
-              { value: 'INSIDE', label: 'Yes — I Live Inside' },
-            ]}
-            value={adminParticipates ? 'INSIDE' : 'OUTSIDE'}
-            onChange={(val) => setAdminParticipates(val === 'INSIDE')}
-          />
-          <Text style={[typography.caption, styles.helperText, { color: colors.textSecondary }]}>
-            {adminParticipates
-              ? 'You will be included in the shared cleaning rotation and fairness chart.'
-              : 'Manage the unit, share the invite code, and monitor chore proofs without being assigned chores.'}
-          </Text>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: adminParticipates }}
+            onPress={() => setAdminParticipates((prev) => !prev)}
+            style={({ pressed }) => [
+              styles.checkboxRow,
+              {
+                borderColor: adminParticipates ? colors.primary : colors.border,
+                backgroundColor: adminParticipates
+                  ? isDark
+                    ? colors.card
+                    : '#FFFBF0'
+                  : isDark
+                    ? colors.pillBg
+                    : '#FAF8F3',
+              },
+              pressed && styles.pressed,
+            ]}>
+            <View
+              style={[
+                styles.checkboxBox,
+                {
+                  borderColor: adminParticipates ? colors.primary : colors.border,
+                  backgroundColor: adminParticipates ? colors.primary : colors.card,
+                },
+              ]}>
+              {adminParticipates && (
+                <Text style={[styles.checkMark, { color: palette.charcoal }]}>✓</Text>
+              )}
+            </View>
+            <View style={styles.checkboxTextCol}>
+              <Text style={[typography.label, { color: colors.text }]}>
+                Yes — I live inside this unit
+              </Text>
+              <Text style={[typography.caption, styles.helperText, { color: colors.textSecondary }]}>
+                {adminParticipates
+                  ? 'You will join the shared cleaning rotation and fairness chart.'
+                  : 'Leave unchecked for Manage Only (monitor proofs & share invite code without being assigned chores).'}
+              </Text>
+            </View>
+          </Pressable>
         </View>
 
         <View style={[styles.section, { borderColor: colors.border }]}>
@@ -191,6 +216,27 @@ const styles = StyleSheet.create({
   helperText: {
     lineHeight: 18,
     fontWeight: '500',
+  },
+  checkboxRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.control,
+    borderWidth: 1.5,
+  },
+  checkboxBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  checkboxTextCol: {
+    flex: 1,
+    gap: 4,
   },
   choreHeader: {
     flexDirection: 'row',

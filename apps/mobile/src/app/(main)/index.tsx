@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppScreen, PrimaryButton } from '@/components/ui';
+import { AppScreen, DashboardSkeleton, PrimaryButton } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import { useOnboarding } from '@/features/onboarding/onboarding-context';
@@ -147,16 +147,9 @@ export default function HomeScreen() {
 
   if (authState.hydrating || (isAuthenticated && !workspaceHydrated)) {
     return (
-      <View style={[styles.loadingScreen, { backgroundColor: colors.page }]}>
-        <View style={styles.loadingHalo} />
-        <Image
-          source={ROOMIE_HERO_SCENE}
-          style={styles.loadingHouse}
-          contentFit="contain"
-          accessibilityLabel="Loading Roomie"
-        />
-        <ActivityIndicator size="small" color={colors.textSecondary} style={styles.loadingSpinner} />
-      </View>
+      <AppScreen wide contentContainerStyle={{ paddingTop: Math.max(insets.top, spacing.md) + spacing.sm }}>
+        <DashboardSkeleton cards={3} />
+      </AppScreen>
     );
   }
 

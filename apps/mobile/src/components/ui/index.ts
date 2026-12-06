@@ -12,3 +12,4 @@ export { UserAvatar } from './user-avatar';
 export { ExpandableCalendarStrip } from './expandable-calendar-strip';
 export { ChoreIconBadge, type ChoreIconBadgeProps } from './chore-icon-badge';
 export { ConfirmModal, type ConfirmModalProps } from './confirm-modal';
+export { SkeletonBox, DashboardSkeleton } from './skeleton';

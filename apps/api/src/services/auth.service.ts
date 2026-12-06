@@ -19,6 +19,7 @@ const OTP_TTL_MS = 3 * 60 * 1000; // 3 minutes
 const OTP_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const OTP_MAX_PER_WINDOW = 5;
 const OTP_MAX_ATTEMPTS = 5;
+const TRUSTED_DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 
 export interface PublicUser {
   id: string;
@@ -83,8 +84,15 @@ export class AuthService {
     refreshToken: string;
     expiresInSeconds: number;
     user: PublicUser;
+    trustedDeviceToken?: string;
   }> {
     const { email, code } = VerifyOtpSchema.parse(rawInput);
+    const rawObj = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
+    const rememberDevice = rawObj.rememberDevice === true;
+    const deviceId =
+      typeof rawObj.deviceId === 'string' && rawObj.deviceId.trim().length >= 8
+        ? rawObj.deviceId.trim().slice(0, 128)
+        : null;
     const normalizedEmail = email.toLowerCase();
     const now = new Date();
 
@@ -121,6 +129,62 @@ export class AuthService {
       throw new AppError(403, 'ACCOUNT_DELETED', 'This account has been deactivated.');
     }
 
+    const session = await this.issueSessionTokens(user, now);
+    let trustedDeviceToken: string | undefined;
+    if (rememberDevice && deviceId) {
+      trustedDeviceToken = generateOpaqueToken(32);
+      const tokenHash = hmacSha256(trustedDeviceToken, this.env.JWT_SECRET);
+      await this.repo.upsertTrustedDevice({
+        userId: user.id,
+        deviceId,
+        tokenHash,
+        expiresAt: new Date(now.getTime() + TRUSTED_DEVICE_TTL_MS),
+      });
+    }
+
+    return {
+      ...session,
+      ...(trustedDeviceToken ? { trustedDeviceToken } : {}),
+    };
+  }
+
+  async trustedLogin(rawInput: unknown): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresInSeconds: number;
+    user: PublicUser;
+  }> {
+    const rawObj = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
+    const email = typeof rawObj.email === 'string' ? rawObj.email.trim().toLowerCase() : '';
+    const deviceId = typeof rawObj.deviceId === 'string' ? rawObj.deviceId.trim() : '';
+    const trustedDeviceToken =
+      typeof rawObj.trustedDeviceToken === 'string' ? rawObj.trustedDeviceToken.trim() : '';
+
+    if (!email || deviceId.length < 8 || trustedDeviceToken.length < 16) {
+      throw new AppError(401, 'TRUSTED_DEVICE_REQUIRED', 'Verification code required on this device.');
+    }
+
+    const user = await this.repo.findUserByEmail(email);
+    if (!user || user.deletedAt) {
+      throw new AppError(401, 'TRUSTED_DEVICE_REQUIRED', 'Verification code required on this device.');
+    }
+
+    const device = await this.repo.findTrustedDevice(user.id, deviceId);
+    const now = new Date();
+    if (!device || device.expiresAt <= now) {
+      throw new AppError(401, 'TRUSTED_DEVICE_REQUIRED', 'Verification code required on this device.');
+    }
+
+    const candidateHash = hmacSha256(trustedDeviceToken, this.env.JWT_SECRET);
+    if (!safeEqualHex(device.tokenHash, candidateHash)) {
+      throw new AppError(401, 'TRUSTED_DEVICE_REQUIRED', 'Verification code required on this device.');
+    }
+
+    await this.repo.touchTrustedDevice(
+      device.id,
+      now,
+      new Date(now.getTime() + TRUSTED_DEVICE_TTL_MS),
+    );
     return this.issueSessionTokens(user, now);
   }
 
@@ -188,6 +252,95 @@ export class AuthService {
       throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
     }
     const updated = await this.repo.updateUserProfile(userId, parsed);
+    return toPublicUser(updated);
+  }
+
+  async requestEmailChangeOtp(
+    userId: string,
+    rawInput: unknown,
+  ): Promise<{ expiresInSeconds: number }> {
+    const { email } = RequestOtpSchema.parse(rawInput);
+    const normalizedEmail = email.toLowerCase();
+
+    const currentUser = await this.repo.findUserById(userId);
+    if (!currentUser || currentUser.deletedAt) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    if (currentUser.email.toLowerCase() === normalizedEmail) {
+      throw new AppError(400, 'SAME_EMAIL', 'That is already your current email address.');
+    }
+
+    const existingOwner = await this.repo.findUserByEmail(normalizedEmail);
+    if (existingOwner && existingOwner.id !== userId) {
+      throw new AppError(
+        409,
+        'EMAIL_IN_USE',
+        'That email address is already registered to another Roomie account.',
+      );
+    }
+
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - OTP_RATE_WINDOW_MS);
+    const recentCount = await this.repo.countRecentOtps(normalizedEmail, windowStart);
+    if (recentCount >= OTP_MAX_PER_WINDOW) {
+      throw new AppError(
+        429,
+        'OTP_RATE_LIMITED',
+        'Too many verification codes requested. Please wait a few minutes and try again.',
+      );
+    }
+
+    const code = generateSixDigitOtp();
+    const codeHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
+
+    await this.repo.createOtp({ email: normalizedEmail, codeHash, expiresAt });
+    await this.emailSender.send({
+      to: normalizedEmail,
+      subject: 'Verify your new Roomie email address',
+      text: `Your Roomie email change verification code is ${code}. It expires in 3 minutes.`,
+    });
+
+    return { expiresInSeconds: Math.floor(OTP_TTL_MS / 1000) };
+  }
+
+  async confirmEmailChange(userId: string, rawInput: unknown): Promise<PublicUser> {
+    const { email, code } = VerifyOtpSchema.parse(rawInput);
+    const normalizedEmail = email.toLowerCase();
+    const now = new Date();
+
+    const existingOwner = await this.repo.findUserByEmail(normalizedEmail);
+    if (existingOwner && existingOwner.id !== userId) {
+      throw new AppError(
+        409,
+        'EMAIL_IN_USE',
+        'That email address is already registered to another Roomie account.',
+      );
+    }
+
+    const otp = await this.repo.findLatestActiveOtp(normalizedEmail);
+    if (!otp) {
+      throw new AppError(400, 'OTP_NOT_FOUND', 'No active verification code found. Request a new one.');
+    }
+    if (otp.expiresAt <= now) {
+      throw new AppError(400, 'OTP_EXPIRED', 'Verification code has expired. Request a new one.');
+    }
+    if (otp.attempts >= OTP_MAX_ATTEMPTS) {
+      throw new AppError(
+        429,
+        'OTP_MAX_ATTEMPTS',
+        'Too many incorrect attempts. Please request a new verification code.',
+      );
+    }
+
+    const expectedHash = hmacSha256(`${normalizedEmail}:${code}`, this.env.OTP_HMAC_SECRET);
+    if (!safeEqualHex(otp.codeHash, expectedHash)) {
+      await this.repo.incrementOtpAttempts(otp.id);
+      throw new AppError(400, 'OTP_INVALID', 'Invalid verification code.');
+    }
+
+    await this.repo.consumeOtp(otp.id, now);
+    const updated = await this.repo.updateUserEmail(userId, normalizedEmail);
     return toPublicUser(updated);
   }
 

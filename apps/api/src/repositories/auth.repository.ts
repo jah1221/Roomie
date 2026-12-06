@@ -31,6 +31,16 @@ export interface SessionRecord {
   createdAt: Date;
 }
 
+export interface TrustedDeviceRecord {
+  id: string;
+  userId: string;
+  deviceId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  lastUsedAt: Date;
+  createdAt: Date;
+}
+
 export interface AuthRepository {
   countRecentOtps(email: string, since: Date): Promise<number>;
   createOtp(data: { email: string; codeHash: string; expiresAt: Date }): Promise<AuthOtpRecord>;
@@ -50,6 +60,7 @@ export interface AuthRepository {
       photoUrl?: string | null;
     },
   ): Promise<UserRecord>;
+  updateUserEmail(userId: string, newEmail: string): Promise<UserRecord>;
 
   createSession(data: {
     userId: string;
@@ -59,6 +70,15 @@ export interface AuthRepository {
   findSessionByTokenHash(refreshTokenHash: string): Promise<SessionRecord | null>;
   revokeSession(sessionId: string, revokedAt: Date): Promise<void>;
   revokeAllUserSessions(userId: string, revokedAt: Date): Promise<void>;
+
+  upsertTrustedDevice(data: {
+    userId: string;
+    deviceId: string;
+    tokenHash: string;
+    expiresAt: Date;
+  }): Promise<TrustedDeviceRecord>;
+  findTrustedDevice(userId: string, deviceId: string): Promise<TrustedDeviceRecord | null>;
+  touchTrustedDevice(id: string, lastUsedAt: Date, expiresAt: Date): Promise<void>;
 }
 
 export class PrismaAuthRepository implements AuthRepository {
@@ -127,6 +147,13 @@ export class PrismaAuthRepository implements AuthRepository {
     });
   }
 
+  updateUserEmail(userId: string, newEmail: string): Promise<UserRecord> {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { email: newEmail },
+    });
+  }
+
   createSession(data: {
     userId: string;
     refreshTokenHash: string;
@@ -152,12 +179,56 @@ export class PrismaAuthRepository implements AuthRepository {
       data: { revokedAt },
     });
   }
+
+  upsertTrustedDevice(data: {
+    userId: string;
+    deviceId: string;
+    tokenHash: string;
+    expiresAt: Date;
+  }): Promise<TrustedDeviceRecord> {
+    return this.prisma.trustedDevice.upsert({
+      where: {
+        userId_deviceId: {
+          userId: data.userId,
+          deviceId: data.deviceId,
+        },
+      },
+      create: {
+        userId: data.userId,
+        deviceId: data.deviceId,
+        tokenHash: data.tokenHash,
+        expiresAt: data.expiresAt,
+        lastUsedAt: new Date(),
+      },
+      update: {
+        tokenHash: data.tokenHash,
+        expiresAt: data.expiresAt,
+        lastUsedAt: new Date(),
+      },
+    });
+  }
+
+  findTrustedDevice(userId: string, deviceId: string): Promise<TrustedDeviceRecord | null> {
+    return this.prisma.trustedDevice.findUnique({
+      where: {
+        userId_deviceId: { userId, deviceId },
+      },
+    });
+  }
+
+  async touchTrustedDevice(id: string, lastUsedAt: Date, expiresAt: Date): Promise<void> {
+    await this.prisma.trustedDevice.update({
+      where: { id },
+      data: { lastUsedAt, expiresAt },
+    });
+  }
 }
 
 export class InMemoryAuthRepository implements AuthRepository {
   private readonly users = new Map<string, UserRecord>();
   private readonly otps: AuthOtpRecord[] = [];
   private readonly sessions = new Map<string, SessionRecord>();
+  private readonly trustedDevices = new Map<string, TrustedDeviceRecord>();
 
   async countRecentOtps(email: string, since: Date): Promise<number> {
     return this.otps.filter((o) => o.email === email && o.createdAt >= since).length;
@@ -244,6 +315,13 @@ export class InMemoryAuthRepository implements AuthRepository {
     return user;
   }
 
+  async updateUserEmail(userId: string, newEmail: string): Promise<UserRecord> {
+    const user = this.users.get(userId);
+    if (!user) throw new Error('User not found');
+    user.email = newEmail;
+    return user;
+  }
+
   async createSession(data: {
     userId: string;
     refreshTokenHash: string;
@@ -277,6 +355,48 @@ export class InMemoryAuthRepository implements AuthRepository {
     for (const session of this.sessions.values()) {
       if (session.userId === userId && session.revokedAt === null) {
         session.revokedAt = revokedAt;
+      }
+    }
+  }
+
+  async upsertTrustedDevice(data: {
+    userId: string;
+    deviceId: string;
+    tokenHash: string;
+    expiresAt: Date;
+  }): Promise<TrustedDeviceRecord> {
+    const key = `${data.userId}:${data.deviceId}`;
+    const existing = this.trustedDevices.get(key);
+    const now = new Date();
+    if (existing) {
+      existing.tokenHash = data.tokenHash;
+      existing.expiresAt = data.expiresAt;
+      existing.lastUsedAt = now;
+      return existing;
+    }
+    const rec: TrustedDeviceRecord = {
+      id: crypto.randomUUID(),
+      userId: data.userId,
+      deviceId: data.deviceId,
+      tokenHash: data.tokenHash,
+      expiresAt: data.expiresAt,
+      lastUsedAt: now,
+      createdAt: now,
+    };
+    this.trustedDevices.set(key, rec);
+    return rec;
+  }
+
+  async findTrustedDevice(userId: string, deviceId: string): Promise<TrustedDeviceRecord | null> {
+    return this.trustedDevices.get(`${userId}:${deviceId}`) ?? null;
+  }
+
+  async touchTrustedDevice(id: string, lastUsedAt: Date, expiresAt: Date): Promise<void> {
+    for (const rec of this.trustedDevices.values()) {
+      if (rec.id === id) {
+        rec.lastUsedAt = lastUsedAt;
+        rec.expiresAt = expiresAt;
+        return;
       }
     }
   }

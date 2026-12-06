@@ -1,4 +1,4 @@
-﻿import { router } from 'expo-router';
+﻿import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -29,9 +29,12 @@ const webFocusedInput =
     : undefined;
 
 export function EmailSignInScreen() {
-  const { colors } = useRoomieTheme();
-  const { state, setRememberMe, requestOtp } = useAuth();
-  const [email, setEmail] = useState(state.pendingEmail);
+  const { colors, mode: themeMode } = useRoomieTheme();
+  const isDark = themeMode === 'dark';
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const isReturningLogin = mode === 'login';
+  const { state, setRememberMe, requestOtp, tryTrustedLogin } = useAuth();
+  const [email, setEmail] = useState(isReturningLogin ? '' : state.pendingEmail);
   const [touched, setTouched] = useState(false);
   const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,6 +54,12 @@ export function EmailSignInScreen() {
     setBusy(true);
     setRequestError('');
     try {
+      // Skip OTP automatically if this device was previously remembered for this account
+      const trustedUser = await tryTrustedLogin(email, state.rememberMe);
+      if (trustedUser) {
+        router.replace(trustedUser.profileCompleted ? '/' : '/auth/profile');
+        return;
+      }
       await requestOtp(email, state.rememberMe);
       router.replace('/auth/verify');
     } catch (err) {
@@ -67,10 +76,20 @@ export function EmailSignInScreen() {
   return (
     <AppScreen keyboardAvoiding contentContainerStyle={authStyles.screen}>
       <AuthHeader
-        title="Your home starts here."
-        highlightWord="home"
-        subtitle="Sign in or create your Roomie account with email."
-        onBack={() => (router.canGoBack() ? router.back() : router.replace('/onboarding'))}
+        title={isReturningLogin ? 'Welcome back.' : 'Your home starts here.'}
+        highlightWord={isReturningLogin ? 'back.' : 'home'}
+        subtitle={
+          isReturningLogin
+            ? 'Sign in with your email. Remembered devices skip the code.'
+            : 'Sign in or create your Roomie account with email.'
+        }
+        onBack={() =>
+          isReturningLogin
+            ? router.replace('/')
+            : router.canGoBack()
+              ? router.back()
+              : router.replace('/onboarding')
+        }
       />
 
       <Card style={authStyles.form}>

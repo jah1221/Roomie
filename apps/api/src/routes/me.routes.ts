@@ -26,5 +26,23 @@ export function createMeRouter(
     }
   });
 
+  router.post('/email/request-otp', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const result = await authService.requestEmailChangeOtp(req.auth!.userId, req.body);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/email/confirm', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const user = await authService.confirmEmailChange(req.auth!.userId, req.body);
+      res.status(200).json({ user });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }

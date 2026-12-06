@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppScreen, PrimaryButton } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
+import { useOnboarding } from '@/features/onboarding/onboarding-context';
 import { radii, spacing, typography, useRoomieTheme } from '@/theme';
 
 const ROOMIE_WORDMARK = require('../../../assets/images/roomie-wordmark-3d.png');
@@ -58,7 +59,8 @@ const webSquircleClay =
 
 export default function HomeScreen() {
   const { colors } = useRoomieTheme();
-  const { isAuthenticated, state: authState } = useAuth();
+  const { isAuthenticated, state: authState, editEmail } = useAuth();
+  const { complete: completeOnboarding } = useOnboarding();
   const { household, isHomeowner, hydrated: workspaceHydrated } = useRoomieWorkspace();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -313,7 +315,11 @@ export default function HomeScreen() {
             </Text>
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.push('/auth/sign-in')}
+              onPress={() => {
+                completeOnboarding();
+                editEmail();
+                router.push('/auth/sign-in?mode=login');
+              }}
               style={({ pressed }) => [pressed && styles.pressed]}>
               <Text style={[typography.supporting, styles.signInLink]}>Sign in</Text>
             </Pressable>

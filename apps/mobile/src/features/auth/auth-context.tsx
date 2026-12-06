@@ -9,7 +9,15 @@ import {
 } from 'react';
 import { AppState, Platform } from 'react-native';
 import { roomieApi, RoomieApiError, type ApiUser, type AuthSessionResponse } from '@/services/api-client';
-import { clearRefreshToken, loadRefreshToken, saveRefreshToken } from './token-storage';
+import {
+  clearRefreshToken,
+  clearTrustedDeviceToken,
+  getOrCreateDeviceId,
+  loadRefreshToken,
+  loadTrustedDeviceToken,
+  saveRefreshToken,
+  saveTrustedDeviceToken,
+} from './token-storage';
 
 let initialRestorePromise: Promise<AuthSessionResponse | null> | null = null;
 
@@ -29,6 +37,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   setRememberMe: (value: boolean) => void;
   requestOtp: (email: string, rememberMe?: boolean) => Promise<void>;
+  tryTrustedLogin: (email: string, rememberMe?: boolean) => Promise<ApiUser | null>;
   verifyOtp: (code: string) => Promise<ApiUser>;
   updateProfile: (payload: {
     displayName: string;
@@ -36,6 +45,8 @@ interface AuthContextValue {
     avatarBg?: string | null;
     photoUrl?: string | null;
   }) => Promise<ApiUser>;
+  requestEmailChange: (newEmail: string) => Promise<{ expiresInSeconds: number }>;
+  confirmEmailChange: (newEmail: string, code: string) => Promise<ApiUser>;
   editEmail: () => void;
   refreshAccessToken: () => Promise<string | null>;
   logout: () => Promise<void>;
@@ -197,13 +208,58 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }));
   };
 
+  const tryTrustedLogin = async (email: string, rememberMe?: boolean): Promise<ApiUser | null> => {
+    const normalized = email.trim().toLowerCase();
+    const shouldRemember = rememberMe ?? state.rememberMe;
+    const [deviceId, trustedToken] = await Promise.all([
+      getOrCreateDeviceId(),
+      loadTrustedDeviceToken(normalized),
+    ]);
+    if (!trustedToken) return null;
+
+    try {
+      const res = await roomieApi.trustedLogin({
+        email: normalized,
+        deviceId,
+        trustedDeviceToken: trustedToken,
+      });
+      if (shouldRemember) {
+        await saveRefreshToken(res.refreshToken);
+      } else {
+        await clearRefreshToken();
+      }
+      lastRefreshedAtRef.current = Date.now();
+      setState((prev) => ({
+        ...prev,
+        accessToken: res.accessToken,
+        refreshToken: res.refreshToken,
+        user: res.user,
+        pendingEmail: '',
+        rememberMe: shouldRemember,
+      }));
+      return res.user;
+    } catch (err) {
+      if (err instanceof RoomieApiError && err.status === 401) {
+        await clearTrustedDeviceToken(normalized);
+      }
+      return null;
+    }
+  };
+
   const verifyOtp = async (code: string): Promise<ApiUser> => {
     if (!state.pendingEmail) {
       throw new Error('Please enter your email first.');
     }
-    const res = await roomieApi.verifyOtp(state.pendingEmail, code);
+    const deviceId = state.rememberMe ? await getOrCreateDeviceId() : undefined;
+    const res = await roomieApi.verifyOtp(state.pendingEmail, code, {
+      rememberDevice: state.rememberMe,
+      deviceId,
+    });
     if (state.rememberMe) {
       await saveRefreshToken(res.refreshToken);
+      if (res.trustedDeviceToken) {
+        await saveTrustedDeviceToken(state.pendingEmail, res.trustedDeviceToken);
+      }
     } else {
       await clearRefreshToken();
     }
@@ -222,6 +278,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
       throw new Error('You must be signed in to update your profile.');
     }
     const res = await roomieApi.updateMe(state.accessToken, payload);
+    setState((prev) => ({ ...prev, user: res.user }));
+    return res.user;
+  };
+
+  const requestEmailChange: AuthContextValue['requestEmailChange'] = async (newEmail) => {
+    if (!state.accessToken) {
+      throw new Error('You must be signed in to change your email.');
+    }
+    return roomieApi.requestEmailChangeOtp(state.accessToken, newEmail.trim().toLowerCase());
+  };
+
+  const confirmEmailChange: AuthContextValue['confirmEmailChange'] = async (newEmail, code) => {
+    if (!state.accessToken) {
+      throw new Error('You must be signed in to change your email.');
+    }
+    const normalized = newEmail.trim().toLowerCase();
+    const res = await roomieApi.confirmEmailChange(state.accessToken, normalized, code.trim());
     setState((prev) => ({ ...prev, user: res.user }));
     return res.user;
   };
@@ -245,8 +318,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
         isAuthenticated: Boolean(state.accessToken && state.user),
         setRememberMe,
         requestOtp,
+        tryTrustedLogin,
         verifyOtp,
         updateProfile,
+        requestEmailChange,
+        confirmEmailChange,
         editEmail,
         refreshAccessToken,
         logout,

@@ -35,6 +35,7 @@ export interface AuthSessionResponse {
   refreshToken: string;
   expiresInSeconds: number;
   user: ApiUser;
+  trustedDeviceToken?: string;
 }
 
 const DEFAULT_API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
@@ -96,10 +97,25 @@ export const roomieApi = {
       body: JSON.stringify({ email }),
     });
   },
-  verifyOtp(email: string, code: string) {
+  verifyOtp(
+    email: string,
+    code: string,
+    options?: { rememberDevice?: boolean; deviceId?: string },
+  ) {
     return requestJson<AuthSessionResponse>('/auth/verify-otp', {
       method: 'POST',
-      body: JSON.stringify({ email, code }),
+      body: JSON.stringify({
+        email,
+        code,
+        ...(options?.rememberDevice !== undefined ? { rememberDevice: options.rememberDevice } : {}),
+        ...(options?.deviceId ? { deviceId: options.deviceId } : {}),
+      }),
+    });
+  },
+  trustedLogin(payload: { email: string; deviceId: string; trustedDeviceToken: string }) {
+    return requestJson<AuthSessionResponse>('/auth/trusted-login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
   refreshSession(refreshToken: string) {
@@ -133,6 +149,20 @@ export const roomieApi = {
       method: 'PATCH',
       accessToken,
       body: JSON.stringify(payload),
+    });
+  },
+  requestEmailChangeOtp(accessToken: string, email: string) {
+    return requestJson<{ expiresInSeconds: number }>('/me/email/request-otp', {
+      method: 'POST',
+      accessToken,
+      body: JSON.stringify({ email }),
+    });
+  },
+  confirmEmailChange(accessToken: string, email: string, code: string) {
+    return requestJson<{ user: ApiUser }>('/me/email/confirm', {
+      method: 'POST',
+      accessToken,
+      body: JSON.stringify({ email, code }),
     });
   },
   getChorePresets() {
@@ -327,7 +357,11 @@ export const roomieApi = {
   completeAssignment(
     accessToken: string,
     assignmentId: string,
-    payload: { proofPhotoUrl?: string | null; note?: string | null } = {},
+    payload: {
+      proofPhotoUrl?: string | null;
+      proofPhotoUrls?: string[];
+      note?: string | null;
+    } = {},
   ) {
     return requestJson<unknown>(`/assignments/${assignmentId}/complete`, {
       method: 'POST',

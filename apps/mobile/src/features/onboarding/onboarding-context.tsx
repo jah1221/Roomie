@@ -1,5 +1,19 @@
 import { createContext, useCallback, useContext, useMemo, useState, type PropsWithChildren } from 'react';
 
+const ONBOARDING_COMPLETED_KEY = 'roomie_onboarding_completed';
+
+function readInitialOnboardingCompleted(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    return (
+      window.localStorage.getItem(ONBOARDING_COMPLETED_KEY) === '1' ||
+      Boolean(window.localStorage.getItem('roomie_refresh_token'))
+    );
+  } catch {
+    return false;
+  }
+}
+
 type OnboardingContextValue = {
   completed: boolean;
   step: number;
@@ -8,11 +22,19 @@ type OnboardingContextValue = {
 };
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
 
-// Session-only prototype state. No account, credentials, or device storage.
 export function OnboardingProvider({ children }: PropsWithChildren) {
-  const [completed, setCompleted] = useState(false);
+  const [completed, setCompleted] = useState<boolean>(readInitialOnboardingCompleted);
   const [step, setStep] = useState(0);
-  const complete = useCallback(() => setCompleted(true), []);
+  const complete = useCallback(() => {
+    setCompleted(true);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem(ONBOARDING_COMPLETED_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, []);
   const value = useMemo(() => ({ completed, step, setStep, complete }), [completed, step, complete]);
   return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;
 }

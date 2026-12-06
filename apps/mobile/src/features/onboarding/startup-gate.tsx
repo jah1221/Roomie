@@ -8,13 +8,29 @@ import { spacing, typography, useRoomieTheme } from '@/theme';
 const ROOMIE_HERO_SCENE = require('../../../assets/images/roomie-house-scene-3d.png');
 const ROOMIE_WORDMARK = require('../../../assets/images/roomie-wordmark-3d.png');
 
+function hasRememberedSession(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    return Boolean(window.localStorage.getItem('roomie_refresh_token'));
+  } catch {
+    return false;
+  }
+}
+
 export function StartupGate({ onReady }: { onReady: () => void }) {
   const { colors } = useRoomieTheme();
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const skipSplash = hasRememberedSession();
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>(
+    skipSplash ? 'ready' : 'loading',
+  );
   const mounted = useRef(false);
   const attempt = useRef(0);
 
   const prepare = useCallback(async () => {
+    if (skipSplash) {
+      setState('ready');
+      return;
+    }
     const request = ++attempt.current;
     setState('loading');
     try {

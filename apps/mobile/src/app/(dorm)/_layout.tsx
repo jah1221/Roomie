@@ -1,9 +1,10 @@
 import { Redirect, Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View, type ColorValue } from 'react-native';
+import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppScreen, DashboardSkeleton } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import { palette, spacing, useRoomieTheme } from '@/theme';
@@ -89,9 +90,9 @@ export default function DormTabsLayout() {
 
   if (authState.hydrating || (isAuthenticated && !hydrated)) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page }}>
-        <ActivityIndicator size="large" color={colors.text} />
-      </View>
+      <AppScreen wide>
+        <DashboardSkeleton cards={3} />
+      </AppScreen>
     );
   }
 

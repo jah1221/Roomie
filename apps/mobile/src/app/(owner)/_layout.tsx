@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppScreen, DashboardSkeleton } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import { palette, spacing, useRoomieTheme } from '@/theme';
@@ -84,8 +85,16 @@ function CenterUnitsIcon({ focused }: { focused: boolean }) {
 export default function OwnerTabsLayout() {
   const { colors } = useRoomieTheme();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, state: authState } = useAuth();
   const { hydrated, isHomeowner, managedUnits } = useRoomieWorkspace();
+
+  if (authState.hydrating || (isAuthenticated && !hydrated)) {
+    return (
+      <AppScreen wide>
+        <DashboardSkeleton cards={2} />
+      </AppScreen>
+    );
+  }
 
   if (!isAuthenticated) return <Redirect href="/auth/sign-in" />;
   if (hydrated && !isHomeowner && managedUnits.length === 0) {

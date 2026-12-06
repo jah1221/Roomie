@@ -24,34 +24,33 @@ export interface SupabaseStorageConfig {
   bucket: string;
 }
 
-function matchesImageMagicBytes(
+function detectImageMimeFromMagicBytes(
   buffer: Buffer,
-  mimeType: 'image/jpeg' | 'image/png' | 'image/webp',
-): boolean {
-  if (mimeType === 'image/jpeg') {
-    return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
   }
-  if (mimeType === 'image/png') {
-    return (
-      buffer.length >= 8 &&
-      buffer[0] === 0x89 &&
-      buffer[1] === 0x50 &&
-      buffer[2] === 0x4e &&
-      buffer[3] === 0x47 &&
-      buffer[4] === 0x0d &&
-      buffer[5] === 0x0a &&
-      buffer[6] === 0x1a &&
-      buffer[7] === 0x0a
-    );
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png';
   }
-  if (mimeType === 'image/webp') {
-    return (
-      buffer.length >= 12 &&
-      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
-    );
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
   }
-  return false;
+  return null;
 }
 
 async function uploadToSupabaseStorage(
@@ -73,6 +72,8 @@ async function uploadToSupabaseStorage(
     body: new Uint8Array(buffer),
   });
   if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    console.error(`[Roomie Upload] Supabase Storage failed (${res.status}): ${errBody}`);
     throw new AppError(502, 'CLOUD_STORAGE_ERROR', 'Could not save proof photo to cloud storage.');
   }
   return `${baseUrl}/storage/v1/object/public/${encodeURIComponent(config.bucket)}/${encodeURIComponent(filename)}`;
@@ -103,7 +104,8 @@ export function createUploadRouter(
           'Proof photo must be 5 MB or smaller.',
         );
       }
-      if (!matchesImageMagicBytes(buffer, mimeType)) {
+      const detectedMime = detectImageMimeFromMagicBytes(buffer);
+      if (!detectedMime) {
         throw new AppError(
           400,
           'INVALID_IMAGE_FORMAT',
@@ -111,13 +113,13 @@ export function createUploadRouter(
         );
       }
 
-      const filename = `proof-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${EXT_BY_MIME[mimeType]}`;
+      const filename = `proof-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${EXT_BY_MIME[detectedMime]}`;
 
       if (options?.supabaseStorage) {
         const url = await uploadToSupabaseStorage(
           options.supabaseStorage,
           filename,
-          mimeType,
+          detectedMime,
           buffer,
         );
         res.status(201).json({ url, filename });

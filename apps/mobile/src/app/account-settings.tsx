@@ -22,6 +22,7 @@ import {
 import { avatarImages } from '@/features/auth/avatar-assets';
 import { ChangeEmailCard } from '@/features/auth/change-email-card';
 import { selectLocalPhoto } from '@/features/auth/local-photo-picker';
+import { roomieApi } from '@/services/api-client';
 import {
   palette,
   radii,
@@ -51,6 +52,10 @@ export default function AccountSettingsScreen() {
     state.user?.avatarBg ?? pastelColors[0].value,
   );
   const [photoUrl, setPhotoUrl] = useState<string | null>(state.user?.photoUrl ?? null);
+  const [pendingPhoto, setPendingPhoto] = useState<{
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+    base64Data: string;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -64,10 +69,23 @@ export default function AccountSettingsScreen() {
     if (pickingPhoto) return;
     setPickingPhoto(true);
     setProfileError('');
+    setProfileNotice('');
     try {
-      const picked = await selectLocalPhoto({ includeBase64: false, allowsEditing: true });
+      const picked = await selectLocalPhoto({
+        includeBase64: true,
+        allowsEditing: true,
+        maxDimension: 512,
+      });
       if (picked.status === 'selected') {
+        if (!picked.base64) {
+          setProfileError('Could not read photo data. Please choose another image.');
+          return;
+        }
         setPhotoUrl(picked.uri);
+        setPendingPhoto({
+          mimeType: picked.mimeType ?? 'image/jpeg',
+          base64Data: picked.base64,
+        });
         setAvatarId(null);
       } else if (picked.status === 'error') {
         setProfileError(picked.message);
@@ -88,11 +106,18 @@ export default function AccountSettingsScreen() {
     setProfileError('');
     setProfileNotice('');
     try {
+      let finalPhotoUrl = photoUrl;
+      if (pendingPhoto && state.accessToken) {
+        const uploaded = await roomieApi.uploadProofPhoto(state.accessToken, pendingPhoto);
+        finalPhotoUrl = uploaded.url;
+        setPhotoUrl(uploaded.url);
+        setPendingPhoto(null);
+      }
       await updateProfile({
         displayName: displayName.trim(),
-        avatarId: photoUrl ? null : avatarId,
+        avatarId: finalPhotoUrl ? null : avatarId,
         avatarBg,
-        photoUrl,
+        photoUrl: finalPhotoUrl,
       });
       setProfileNotice('Profile saved!');
     } catch (err) {
@@ -137,6 +162,7 @@ export default function AccountSettingsScreen() {
                 size="sm"
                 onPress={() => {
                   setPhotoUrl(null);
+                  setPendingPhoto(null);
                   setAvatarId(humanAvatars[0].id);
                 }}
               />
@@ -169,6 +195,7 @@ export default function AccountSettingsScreen() {
                   accessibilityLabel={item.label}
                   onPress={() => {
                     setPhotoUrl(null);
+                    setPendingPhoto(null);
                     setAvatarId(item.id as AvatarId);
                     setProfileNotice('');
                   }}

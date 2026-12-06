@@ -18,6 +18,7 @@ import {
   StatusChip,
   TextField,
 } from '@/components/ui';
+import { useAuth } from '@/features/auth/auth-context';
 import {
   MOBILE_CLEANING_PRESETS,
   type MobileRecurrence,
@@ -55,8 +56,10 @@ function getInitials(name: string): string {
 export default function UnitMonitorScreen() {
   const { colors, mode } = useRoomieTheme();
   const isDark = mode === 'dark';
+  const { isAuthenticated, state: authState } = useAuth();
   const {
     household,
+    hydrated,
     loading,
     refreshWorkspace,
     generateWeeklyPlan,
@@ -81,6 +84,18 @@ export default function UnitMonitorScreen() {
   const [lightbox, setLightbox] = useState<{ uri: string; title: string; subtitle: string } | null>(
     null,
   );
+
+  if (authState.hydrating || (isAuthenticated && !hydrated)) {
+    return (
+      <AppScreen wide>
+        <DashboardSkeleton cards={3} compactHeader />
+      </AppScreen>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect href="/auth/sign-in" />;
+  }
 
   if (!household) {
     if (loading) {
@@ -369,7 +384,11 @@ export default function UnitMonitorScreen() {
               !isDark && webPillShadow,
               pressed && styles.pressed,
             ]}>
-            <Text style={[typography.caption, { color: copiedCode ? '#15803D' : colors.textSecondary }]}>
+            <Text
+              style={[
+                typography.caption,
+                { color: copiedCode ? (isDark ? '#86EFAC' : '#15803D') : colors.textSecondary },
+              ]}>
               {copiedCode ? 'Copied to clipboard!' : 'Invite Code (Tap to Copy)'}
             </Text>
             <View style={styles.pillValueRow}>
@@ -379,7 +398,7 @@ export default function UnitMonitorScreen() {
                     ? { ios: 'checkmark', android: 'check', web: 'check' }
                     : { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' }
                 }
-                tintColor={copiedCode ? '#15803D' : '#8F6210'}
+                tintColor={copiedCode ? (isDark ? '#86EFAC' : '#15803D') : colors.warningText}
                 size={15}
               />
               <Text selectable style={[typography.label, styles.inviteCode, { color: colors.text }]}>

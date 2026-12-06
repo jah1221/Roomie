@@ -9,6 +9,7 @@ import {
   AppScreen,
   Card,
   ChoreIconBadge,
+  DashboardSkeleton,
   EmptyState,
   PhotoLightboxModal,
   SegmentedPills,
@@ -32,7 +33,7 @@ export default function OwnerEvidencesScreen() {
   const { colors, mode } = useRoomieTheme();
   const isDark = mode === 'dark';
   const { width } = useWindowDimensions();
-  const { managedUnits, evidences, refreshWorkspace } = useRoomieWorkspace();
+  const { managedUnits, evidences, hydrated, loading, refreshWorkspace } = useRoomieWorkspace();
   const [selectedUnitId, setSelectedUnitId] = useState<string>('ALL');
   const [expandedUnitIds, setExpandedUnitIds] = useState<Record<string, boolean>>({});
   const [lightbox, setLightbox] = useState<{ uri: string; title: string; subtitle: string } | null>(
@@ -44,6 +45,14 @@ export default function OwnerEvidencesScreen() {
       void refreshWorkspace();
     }, [refreshWorkspace]),
   );
+
+  if ((!hydrated || loading) && managedUnits.length === 0) {
+    return (
+      <AppScreen tabbed wide>
+        <DashboardSkeleton cards={2} />
+      </AppScreen>
+    );
+  }
 
   const isWideGrid = width >= 680;
   const filterOptions = [

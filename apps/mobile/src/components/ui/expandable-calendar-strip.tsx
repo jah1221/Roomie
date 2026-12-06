@@ -270,8 +270,19 @@ export function ExpandableCalendarStrip({
                     onPress={() => handlePickDate(cell.date)}
                     style={[
                       styles.monthDayBtn,
-                      isSelected && [styles.monthDaySelected, webYellowPillShadow],
-                      !isSelected && cell.isToday && styles.monthDayToday,
+                      isSelected && [
+                        styles.monthDaySelected,
+                        { backgroundColor: colors.primary },
+                        !isDark && webYellowPillShadow,
+                      ],
+                      !isSelected &&
+                        cell.isToday && [
+                          styles.monthDayToday,
+                          {
+                            backgroundColor: isDark ? colors.warningBg : '#FFF9E6',
+                            borderColor: isDark ? colors.warningBorder : palette.yellow,
+                          },
+                        ],
                     ]}>
                     <Text
                       style={[
@@ -282,7 +293,9 @@ export function ExpandableCalendarStrip({
                             ? palette.charcoal
                             : cell.inCurrentMonth
                               ? colors.text
-                              : '#B9B2A6',
+                              : isDark
+                                ? '#6E6960'
+                                : '#B9B2A6',
                           fontWeight: isSelected || cell.isToday ? '800' : '600',
                         },
                       ]}>

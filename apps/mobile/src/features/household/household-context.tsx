@@ -400,6 +400,24 @@ function writeWorkspaceCache(userId: string | undefined, snapshot: WorkspaceCach
   }
 }
 
+function clearWorkspaceCache(userId?: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (userId) {
+      window.localStorage.removeItem(`${WORKSPACE_CACHE_PREFIX}${userId}`);
+    } else {
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const key = window.localStorage.key(i);
+        if (key && key.startsWith(WORKSPACE_CACHE_PREFIX)) {
+          window.localStorage.removeItem(key);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
   const { state: authState, refreshAccessToken } = useAuth();
   const token = authState.accessToken;
@@ -409,11 +427,14 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
   const [evidences, setEvidences] = useState<CompletionEvidenceItem[]>([]);
   const selectedHouseholdIdRef = useRef<string | undefined>(undefined);
   const loadedUserIdRef = useRef<string | undefined>(undefined);
+  const refreshSeqRef = useRef<number>(0);
   const [loading, setLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   const refreshWorkspace = useCallback(async (preferredHouseholdId?: string) => {
+    const seq = ++refreshSeqRef.current;
     if (!token) {
+      clearWorkspaceCache();
       setHousehold(null);
       setManagedUnits([]);
       setEvidences([]);
@@ -456,11 +477,17 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
         }>,
       ]);
 
+      if (seq !== refreshSeqRef.current) return;
       setManagedUnits(managed.units ?? []);
       setEvidences(managed.evidences ?? []);
 
       if (!current.membership || !current.household) {
         setHousehold(null);
+        writeWorkspaceCache(userId, {
+          household: null,
+          managedUnits: managed.units ?? [],
+          evidences: managed.evidences ?? [],
+        });
         return;
       }
 
@@ -1046,7 +1073,10 @@ export function RoomieWorkspaceProvider({ children }: PropsWithChildren) {
   const leaveHousehold = async () => {
     if (!household) return;
     await roomieApi.leaveHousehold(requireToken(), household.id);
+    selectedHouseholdIdRef.current = undefined;
+    clearWorkspaceCache(userId);
     setHousehold(null);
+    await refreshWorkspace();
   };
 
   const removeMember = async (memberId: string) => {

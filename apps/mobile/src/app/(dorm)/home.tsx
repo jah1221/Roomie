@@ -325,7 +325,12 @@ export default function DormHomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="Back to All Units"
               onPress={() => router.replace('/(owner)/units')}
-              style={({ pressed }) => [styles.circleIconBtn, webPillShadow, pressed && styles.pressed]}>
+              style={({ pressed }) => [
+                styles.circleIconBtn,
+                { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+                !isDark && webPillShadow,
+                pressed && styles.pressed,
+              ]}>
               <SymbolView
                 name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
                 tintColor={colors.text}

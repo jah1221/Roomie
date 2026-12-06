@@ -5,12 +5,13 @@ import { Keyboard, Linking, Platform, Text, TextInput, View } from 'react-native
 import {
   AppScreen,
   Card,
+  DashboardSkeleton,
   PrimaryButton,
   SecondaryButton,
   TextButton,
   TextField,
 } from '@/components/ui';
-import { RoomieApiError } from '@/services/api-client';
+import { roomieApi, RoomieApiError } from '@/services/api-client';
 import { typography, useRoomieTheme } from '@/theme';
 import { useAuth } from './auth-context';
 import { pastelColors, validateDisplayName, type DemoProfile } from './auth-logic';
@@ -29,6 +30,10 @@ export function ProfileSetupScreen() {
   });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [pendingPhoto, setPendingPhoto] = useState<{
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+    base64Data: string;
+  } | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoNotice, setPhotoNotice] = useState('');
   const [photoSettings, setPhotoSettings] = useState(false);
@@ -48,10 +53,22 @@ export function ProfileSetupScreen() {
     ),
   );
 
+  if (state.hydrating) {
+    return (
+      <AppScreen wide>
+        <DashboardSkeleton cards={2} compactHeader />
+      </AppScreen>
+    );
+  }
+
   if (!isAuthenticated) return <Redirect href="/auth/sign-in" />;
 
-  const update = (patch: Partial<DemoProfile>) =>
+  const update = (patch: Partial<DemoProfile>) => {
+    if ('avatarId' in patch && patch.avatarId) {
+      setPendingPhoto(null);
+    }
     setProfile((prev) => ({ ...prev, ...patch }));
+  };
 
   const submit = async () => {
     if (photoPending.current || saving) return;
@@ -64,10 +81,19 @@ export function ProfileSetupScreen() {
     setSaving(true);
     setSaveError('');
     try {
+      let finalPhotoUrl: string | null = profile.photoUri ?? null;
+      if (pendingPhoto && state.accessToken) {
+        const uploaded = await roomieApi.uploadProofPhoto(state.accessToken, pendingPhoto);
+        finalPhotoUrl = uploaded.url;
+        setPendingPhoto(null);
+      } else if (finalPhotoUrl && !/^https?:\/\//i.test(finalPhotoUrl)) {
+        finalPhotoUrl = null;
+      }
       await updateProfile({
         displayName: profile.displayName.trim(),
-        avatarId: profile.avatarId ?? null,
+        avatarId: finalPhotoUrl ? null : (profile.avatarId ?? null),
         avatarBg: profile.backgroundColor ?? pastelColors[0].value,
+        photoUrl: finalPhotoUrl,
       });
       router.replace('/household');
     } catch (err) {
@@ -94,10 +120,21 @@ export function ProfileSetupScreen() {
     setPhotoNotice('');
     setPhotoSettings(false);
     try {
-      const result = await selectLocalPhoto();
+      const result = await selectLocalPhoto({
+        includeBase64: true,
+        allowsEditing: true,
+        maxDimension: 512,
+      });
       if (photoRequest.current !== request) return;
-      if (result.status === 'selected') update({ photoUri: result.uri, avatarId: undefined });
-      else if (result.status === 'error') {
+      if (result.status === 'selected') {
+        if (result.base64) {
+          setPendingPhoto({
+            mimeType: result.mimeType ?? 'image/jpeg',
+            base64Data: result.base64,
+          });
+        }
+        update({ photoUri: result.uri, avatarId: undefined });
+      } else if (result.status === 'error') {
         setPhotoNotice(result.message);
         setPhotoSettings(Boolean(result.openSettings));
       }

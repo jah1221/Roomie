@@ -18,14 +18,18 @@ const webInsetEmpty =
     : undefined;
 
 export function EmptyState({ title, description, action, style, ...props }: EmptyStateProps) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   return (
     <View
       {...props}
       style={[
         styles.container,
-        webInsetEmpty,
-        { backgroundColor: '#F4F0E8', borderColor: '#EAE4D8' },
+        !isDark && webInsetEmpty,
+        {
+          backgroundColor: isDark ? colors.pillBg : '#F4F0E8',
+          borderColor: isDark ? colors.border : '#EAE4D8',
+        },
         style,
       ]}>
       <Text

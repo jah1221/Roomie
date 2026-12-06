@@ -80,6 +80,22 @@ export function RoomieThemeProvider({ children }: PropsWithChildren) {
         : 'light'
       : preference;
 
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const bg = resolvedMode === 'dark' ? '#1E1D1B' : '#FAF9F6';
+    document.documentElement.style.backgroundColor = bg;
+    if (document.body) {
+      document.body.style.backgroundColor = bg;
+    }
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'theme-color');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', bg);
+  }, [resolvedMode]);
+
   return (
     <ThemeContext.Provider value={{ preference, resolvedMode, setPreference }}>
       {children}

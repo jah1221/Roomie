@@ -6,6 +6,8 @@ import {
   AppHeader,
   AppScreen,
   Card,
+  ConfirmModal,
+  DashboardSkeleton,
   PrimaryButton,
   SecondaryButton,
   SegmentedPills,
@@ -13,6 +15,7 @@ import {
   UserAvatar,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { useRoomieWorkspace } from '@/features/household/household-context';
 import {
   humanAvatars,
   pastelColors,
@@ -43,6 +46,9 @@ export default function AccountSettingsScreen() {
   const { colors } = useRoomieTheme();
   const { preference, setPreference } = useThemePreference();
   const { isAuthenticated, state, updateProfile, logout } = useAuth();
+  const { refreshWorkspace } = useRoomieWorkspace();
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const [displayName, setDisplayName] = useState(state.user?.displayName ?? '');
   const [avatarId, setAvatarId] = useState<string | null>(
@@ -60,6 +66,14 @@ export default function AccountSettingsScreen() {
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileNotice, setProfileNotice] = useState('');
+
+  if (state.hydrating) {
+    return (
+      <AppScreen wide>
+        <DashboardSkeleton cards={2} compactHeader />
+      </AppScreen>
+    );
+  }
 
   if (!isAuthenticated) {
     return <Redirect href="/auth/sign-in" />;
@@ -119,6 +133,7 @@ export default function AccountSettingsScreen() {
         avatarBg,
         photoUrl: finalPhotoUrl,
       });
+      void refreshWorkspace();
       setProfileNotice('Profile saved!');
     } catch (err) {
       setProfileError(err instanceof Error ? err.message : 'Could not update profile.');
@@ -291,11 +306,28 @@ export default function AccountSettingsScreen() {
         </Text>
         <SecondaryButton
           label="Sign Out"
-          onPress={() => {
-            void logout().then(() => router.replace('/'));
-          }}
+          onPress={() => setLogoutModalOpen(true)}
         />
       </Card>
+
+      <ConfirmModal
+        visible={logoutModalOpen}
+        tone="destructive"
+        title="Sign out of Roomie?"
+        message="Your units, chores, and schedules stay safely saved. You can sign back in anytime."
+        confirmLabel="Sign Out"
+        loading={loggingOut}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => {
+          setLoggingOut(true);
+          void logout()
+            .then(() => router.replace('/'))
+            .finally(() => {
+              setLoggingOut(false);
+              setLogoutModalOpen(false);
+            });
+        }}
+      />
     </AppScreen>
   );
 }

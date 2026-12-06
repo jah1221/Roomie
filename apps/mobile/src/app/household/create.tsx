@@ -132,8 +132,17 @@ export default function CreateHouseholdScreen() {
             <Text style={[typography.label, { color: colors.text }]}>
               Shared cleaning chores
             </Text>
-            <View style={styles.countBadge}>
-              <Text style={[typography.caption, styles.countBadgeText]}>
+            <View
+              style={[
+                styles.countBadge,
+                { backgroundColor: isDark ? colors.warningBg : '#FCEBC2' },
+              ]}>
+              <Text
+                style={[
+                  typography.caption,
+                  styles.countBadgeText,
+                  { color: isDark ? colors.warningText : '#8A5D0F' },
+                ]}>
                 {selectedPresets.length} selected
               </Text>
             </View>
@@ -152,8 +161,14 @@ export default function CreateHouseholdScreen() {
                   style={({ pressed }) => [
                     styles.presetTile,
                     {
-                      borderColor: selected ? palette.yellow : '#E9E3D7',
-                      backgroundColor: selected ? '#FFFBF0' : '#FAF8F3',
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: selected
+                        ? isDark
+                          ? colors.card
+                          : '#FFFBF0'
+                        : isDark
+                          ? colors.pillBg
+                          : '#FAF8F3',
                     },
                     pressed && styles.pressed,
                   ]}>
@@ -161,12 +176,22 @@ export default function CreateHouseholdScreen() {
                     <View
                       style={[
                         styles.freqBadge,
-                        isDaily ? styles.dailyBadge : styles.weeklyBadge,
+                        isDark
+                          ? {
+                              backgroundColor: isDaily ? '#2F2640' : '#1E3328',
+                            }
+                          : isDaily
+                            ? styles.dailyBadge
+                            : styles.weeklyBadge,
                       ]}>
                       <Text
                         style={[
                           styles.freqText,
-                          isDaily ? styles.dailyText : styles.weeklyText,
+                          isDark
+                            ? { color: isDaily ? '#D8B4FE' : '#86EFAC' }
+                            : isDaily
+                              ? styles.dailyText
+                              : styles.weeklyText,
                         ]}>
                         {isDaily ? 'Daily' : 'Weekly'} • {preset.points}pt
                       </Text>
@@ -174,7 +199,10 @@ export default function CreateHouseholdScreen() {
                     <View
                       style={[
                         styles.checkDot,
-                        selected && styles.checkDotSelected,
+                        {
+                          borderColor: selected ? colors.primary : colors.border,
+                          backgroundColor: selected ? colors.primary : colors.card,
+                        },
                       ]}>
                       {selected && <Text style={styles.checkMark}>✓</Text>}
                     </View>

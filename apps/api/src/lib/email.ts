@@ -87,6 +87,46 @@ export class BrevoEmailSender implements EmailSender {
   }
 }
 
+export class WebhookEmailSender implements EmailSender {
+  constructor(
+    private readonly webhookUrl: string,
+    private readonly secret?: string,
+  ) {}
+
+  async send(message: EmailMessage): Promise<void> {
+    const res = await fetch(this.webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        secret: this.secret ?? '',
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+      }),
+    });
+
+    const bodyText = await res.text().catch(() => '');
+    if (!res.ok) {
+      throw new Error(`Webhook email delivery failed (${res.status}): ${bodyText}`);
+    }
+    if (bodyText.trim().toLowerCase() === 'unauthorized') {
+      throw new Error('Webhook email delivery rejected: unauthorized secret.');
+    }
+    try {
+      const parsed = JSON.parse(bodyText) as { ok?: boolean; error?: string };
+      if (parsed && parsed.ok === false) {
+        throw new Error(`Webhook email delivery failed: ${parsed.error ?? bodyText}`);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('Webhook email delivery failed')) {
+        throw err;
+      }
+    }
+  }
+}
+
 export class GmailSmtpEmailSender implements EmailSender {
   private readonly transporter: nodemailer.Transporter;
 
@@ -158,6 +198,9 @@ export function createEmailSender(env: ApiEnv): EmailSender {
       env.GMAIL_APP_PASSWORD,
       env.EMAIL_FROM || `Roomie <${env.GMAIL_USER}>`,
     );
+  }
+  if (env.EMAIL_PROVIDER === 'webhook' && env.EMAIL_WEBHOOK_URL) {
+    return new WebhookEmailSender(env.EMAIL_WEBHOOK_URL, env.EMAIL_WEBHOOK_SECRET);
   }
   if (env.EMAIL_PROVIDER === 'brevo' && env.BREVO_API_KEY) {
     return new BrevoEmailSender(env.BREVO_API_KEY, env.EMAIL_FROM);

@@ -8,16 +8,32 @@ import {
   Card,
   ConfirmModal,
   PrimaryButton,
+  SegmentedPills,
   StatusChip,
   TextButton,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { ChangeEmailCard } from '@/features/auth/change-email-card';
 import { useRoomieWorkspace } from '@/features/household/household-context';
 import { shareInviteCode } from '@/features/pwa/share-invite';
-import { radii, spacing, typography, useRoomieTheme } from '@/theme';
+import {
+  radii,
+  spacing,
+  typography,
+  useRoomieTheme,
+  useThemePreference,
+  type ThemePreference,
+} from '@/theme';
+
+const APPEARANCE_OPTIONS = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
+] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string }>;
 
 export default function DormMembersScreen() {
   const { colors } = useRoomieTheme();
+  const { preference, setPreference } = useThemePreference();
   const { logout } = useAuth();
   const {
     household,
@@ -177,12 +193,30 @@ export default function DormMembersScreen() {
         ))}
       </Card>
 
+      <ChangeEmailCard />
+
+      <Card style={styles.card}>
+        <Text style={[typography.heading, { color: colors.text }]}>Appearance</Text>
+        <Text style={[typography.supporting, { color: colors.textSecondary }]}>
+          Choose your preferred Roomie theme.
+        </Text>
+        <SegmentedPills
+          options={APPEARANCE_OPTIONS}
+          value={preference}
+          onChange={setPreference}
+        />
+      </Card>
+
       <Card style={styles.card}>
         <Text style={[typography.heading, { color: colors.text }]}>Account &amp; Departure</Text>
         <Text style={[typography.supporting, { color: colors.textSecondary }]}>
           Leaving notifies your roommates and the homeowner automatically — no admin approval is
           required.
         </Text>
+        <PrimaryButton
+          label="Account Settings"
+          onPress={() => router.push('/account-settings')}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ disabled: leaving, busy: leaving }}
@@ -190,11 +224,12 @@ export default function DormMembersScreen() {
           onPress={confirmLeave}
           style={({ pressed }) => [
             styles.dangerButton,
+            { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
             Platform.OS === 'web' && styles.dangerButtonWeb,
             leaving && { opacity: 0.6 },
             pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
           ]}>
-          <Text style={[typography.label, styles.dangerButtonText]}>
+          <Text style={[typography.label, styles.dangerButtonText, { color: colors.dangerText }]}>
             {leaving ? 'Leaving...' : 'Leave Household'}
           </Text>
         </Pressable>

@@ -149,10 +149,14 @@ export default function NotificationsScreen() {
       {Platform.OS === 'web' && browserAlertsPermission === 'default' && (
         <Card variant="highlight" style={styles.alertsCard}>
           <View style={styles.alertsTopRow}>
-            <View style={styles.bellSquircle}>
+            <View
+              style={[
+                styles.bellSquircle,
+                { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+              ]}>
               <SymbolView
                 name={{ ios: 'bell.badge.fill', android: 'notifications_active', web: 'notifications_active' }}
-                tintColor="#9A6B16"
+                tintColor={colors.warningText}
                 size={20}
               />
             </View>
@@ -198,7 +202,14 @@ export default function NotificationsScreen() {
                 accessibilityRole="button"
                 onPress={() => handleOpenNotification(item)}
                 style={({ pressed }) => [pressed && styles.pressed]}>
-                <Card style={[styles.notifCard, isUnread && styles.notifCardUnread]}>
+                <Card
+                style={[
+                  styles.notifCard,
+                  isUnread && {
+                    backgroundColor: colors.surfaceHighlight,
+                    borderColor: colors.clayBorder,
+                  },
+                ]}>
                   <View style={styles.notifHeader}>
                     <View style={[styles.typeBadge, { backgroundColor: visual.bg }]}>
                       <Text style={[typography.caption, { color: visual.text, fontWeight: '700' }]}>

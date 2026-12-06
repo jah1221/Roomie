@@ -33,15 +33,16 @@ export function SegmentedPills<T extends string>({
   value,
   onChange,
 }: SegmentedPillsProps<T>) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
 
   return (
     <View
       accessibilityRole="radiogroup"
       style={[
         styles.group,
-        webTrackClay,
-        { backgroundColor: '#F1ECE2', borderColor: '#E8E2D5' },
+        !isDark && webTrackClay,
+        { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
       ]}>
       {options.map((opt) => {
         const selected = opt.value === value;
@@ -54,7 +55,7 @@ export function SegmentedPills<T extends string>({
             style={({ pressed }) => [
               styles.pill,
               selected && { backgroundColor: colors.primary },
-              selected && webActivePillClay,
+              selected && !isDark && webActivePillClay,
               !selected && pressed && { backgroundColor: colors.secondaryPressed },
             ]}>
             <Text

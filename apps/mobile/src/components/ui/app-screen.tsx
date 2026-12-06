@@ -72,7 +72,8 @@ export function AppScreen({
   wide = false,
   transparent = false,
 }: AppScreenProps) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const { width } = useWindowDimensions();
   const horizontalPadding = width < 390 ? spacing.lg : spacing.xxl;
   const maxContentWidth = wide ? 760 : layout.contentMaxWidth;
@@ -137,10 +138,10 @@ export function AppScreen({
         styles.screen,
         { backgroundColor: transparent ? 'transparent' : colors.page },
       ]}>
-      {!transparent && (
+      {!transparent && !isDark && (
         <>
-          <View pointerEvents="none" style={styles.topBlob} />
-          <View pointerEvents="none" style={styles.bottomBlob} />
+          <View pointerEvents="none" style={[styles.topBlob, { backgroundColor: colors.blobTint }]} />
+          <View pointerEvents="none" style={[styles.bottomBlob, { backgroundColor: colors.blobTint }]} />
         </>
       )}
       <KeyboardAvoidingView

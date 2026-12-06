@@ -16,7 +16,8 @@ const webToastShadow =
 
 export function LiveNotificationBanner() {
   const insets = useSafeAreaInsets();
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const { liveToast, dismissToast, markRead } = useNotifications();
 
   if (!liveToast) return null;
@@ -34,11 +35,16 @@ export function LiveNotificationBanner() {
       <Pressable
         accessibilityRole="button"
         onPress={handlePress}
-        style={({ pressed }) => [styles.banner, webToastShadow, pressed && styles.pressed]}>
-        <View style={styles.iconCircle}>
+        style={({ pressed }) => [
+          styles.banner,
+          { backgroundColor: colors.modalCardBg, borderColor: colors.clayBorder },
+          !isDark && webToastShadow,
+          pressed && styles.pressed,
+        ]}>
+        <View style={[styles.iconCircle, { backgroundColor: colors.warningBg }]}>
           <SymbolView
             name={{ ios: 'bell.badge.fill', android: 'notifications_active', web: 'notifications_active' }}
-            tintColor={palette.charcoal}
+            tintColor={colors.warningText}
             size={18}
           />
         </View>
@@ -58,7 +64,7 @@ export function LiveNotificationBanner() {
             dismissToast();
           }}
           hitSlop={10}
-          style={styles.closeBtn}>
+          style={[styles.closeBtn, { backgroundColor: colors.pillBg }]}>
           <SymbolView
             name={{ ios: 'xmark', android: 'close', web: 'close' }}
             tintColor={colors.textSecondary}

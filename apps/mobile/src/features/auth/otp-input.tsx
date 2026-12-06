@@ -32,7 +32,8 @@ export function OtpInput({
   error: string;
   inputRef: RefObject<ComponentRef<typeof TextInput> | null>;
 }) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const id = useId();
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState(0);
@@ -62,20 +63,20 @@ export function OtpInput({
                 testID={`otp-box-${index}`}
                 style={[
                   styles.box,
-                  isCurrent ? webFocusedBox : webInsetBox,
+                  !isDark && (isCurrent ? webFocusedBox : webInsetBox),
                   {
                     borderColor: error
                       ? colors.error
                       : isCurrent
                         ? palette.yellow
                         : hasDigit
-                          ? '#DFC883'
-                          : '#E8E2D5',
+                          ? colors.clayBorder
+                          : colors.border,
                     backgroundColor: disabled
                       ? colors.disabled
                       : isCurrent || hasDigit
                         ? colors.card
-                        : '#F4F0E7',
+                        : colors.surfaceSubtle,
                     borderWidth: isCurrent ? 2 : 1.5,
                   },
                 ]}>

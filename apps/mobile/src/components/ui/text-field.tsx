@@ -46,7 +46,8 @@ export function TextField({
   trailingAccessory,
   ...props
 }: TextFieldProps) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const [focused, setFocused] = useState(false);
   const id = useId();
   const blocked = disabled || !editable;
@@ -84,11 +85,15 @@ export function TextField({
           style={[
             styles.input,
             styles.flexibleInput,
-            focused ? webFocusedClay : webInsetClay,
+            !isDark && (focused ? webFocusedClay : webInsetClay),
             {
               color: blocked ? colors.onDisabled : colors.text,
-              backgroundColor: blocked ? colors.disabled : focused ? colors.card : '#F5F1E8',
-              borderColor: error ? colors.error : focused ? palette.yellow : '#E7E0D3',
+              backgroundColor: blocked
+                ? colors.disabled
+                : focused
+                  ? colors.card
+                  : colors.surfaceSubtle,
+              borderColor: error ? colors.error : focused ? palette.yellow : colors.border,
             },
             style,
           ]}

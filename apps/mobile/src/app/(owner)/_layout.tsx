@@ -39,25 +39,41 @@ function OwnerTabIcon({
   focused: boolean;
   color: ColorValue;
 }) {
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   return (
-    <View style={[styles.iconPill, focused && styles.iconPillActive]}>
-      <SymbolView name={name} tintColor={color} size={20} />
+    <View
+      style={[
+        styles.iconPill,
+        focused && { backgroundColor: isDark ? colors.warningBg : '#FBE49B' },
+      ]}>
+      <SymbolView
+        name={name}
+        tintColor={focused && isDark ? colors.primary : color}
+        size={20}
+      />
     </View>
   );
 }
 
 function CenterUnitsIcon({ focused }: { focused: boolean }) {
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   return (
     <View style={styles.centerSlot}>
       <View
         style={[
           styles.unitsFab,
-          focused ? styles.unitsFabActive : styles.unitsFabIdle,
-          focused ? unitsFabActiveShadow : unitsFabIdleShadow,
+          isDark && { shadowOpacity: 0, elevation: 0 },
+          {
+            backgroundColor: focused ? colors.primary : colors.navFabIdle,
+            borderColor: colors.navFabRing,
+          },
+          !isDark && (focused ? unitsFabActiveShadow : unitsFabIdleShadow),
         ]}>
         <SymbolView
           name={{ ios: 'building.2.fill', android: 'apartment', web: 'apartment' }}
-          tintColor={focused ? palette.charcoal : '#6B5836'}
+          tintColor={focused ? palette.charcoal : colors.navFabIdleIcon}
           size={24}
         />
       </View>
@@ -85,8 +101,8 @@ export default function OwnerTabsLayout() {
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: styles.tabLabel,
         tabBarStyle: {
-          backgroundColor: colors.card,
-          borderTopColor: '#EFE9DD',
+          backgroundColor: colors.tabBarBg,
+          borderTopColor: colors.pillBorder,
           borderTopWidth: 1,
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,

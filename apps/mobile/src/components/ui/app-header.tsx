@@ -30,7 +30,8 @@ export function AppHeader({
   style,
   ...props
 }: AppHeaderProps) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
 
   const renderTitle = () => {
     if (!highlightWord) {
@@ -68,7 +69,7 @@ export function AppHeader({
           </Text>
         )}
         <View style={styles.highlightWrap}>
-          <View style={styles.highlightBar} />
+          <View style={[styles.highlightBar, { backgroundColor: colors.highlightUnderline }]} />
           <Text style={[typography.title, styles.titleInline, { color: colors.text }]}>{match}</Text>
         </View>
         {Boolean(after) && (
@@ -87,10 +88,10 @@ export function AppHeader({
           onPress={onBack}
           style={({ pressed }) => [
             styles.backPill,
-            webBackClay,
+            !isDark && webBackClay,
             {
               backgroundColor: pressed ? colors.secondaryPressed : colors.card,
-              borderColor: '#EFEAE0',
+              borderColor: colors.pillBorder,
             },
           ]}>
           <Text style={[typography.supporting, styles.backText, { color: colors.text }]}>

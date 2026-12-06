@@ -14,7 +14,8 @@ const webPillShadow =
     : undefined;
 
 export function NotificationBellButton() {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const { unreadCount } = useNotifications();
 
   return (
@@ -24,14 +25,19 @@ export function NotificationBellButton() {
         unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
       }
       onPress={() => router.push('/notifications')}
-      style={({ pressed }) => [styles.circleBtn, webPillShadow, pressed && styles.pressed]}>
+      style={({ pressed }) => [
+        styles.circleBtn,
+        { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+        !isDark && webPillShadow,
+        pressed && styles.pressed,
+      ]}>
       <SymbolView
         name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }}
         tintColor={colors.text}
         size={18}
       />
       {unreadCount > 0 && (
-        <View style={styles.badge}>
+        <View style={[styles.badge, { borderColor: colors.page }]}>
           <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : String(unreadCount)}</Text>
         </View>
       )}

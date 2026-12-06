@@ -68,7 +68,8 @@ function addLocalDaysKey(days: number): string {
 }
 
 export default function DormHomeScreen() {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const { state: authState } = useAuth();
   const {
     household,
@@ -88,6 +89,17 @@ export default function DormHomeScreen() {
   const [filter, setFilter] = useState<ChoreFilter>('TODAY');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
+  const [submittingDoneId, setSubmittingDoneId] = useState<string | null>(null);
+  const [stagedPhotosByAssignment, setStagedPhotosByAssignment] = useState<
+    Record<
+      string,
+      Array<{
+        uri: string;
+        mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+        base64Data: string;
+      }>
+    >
+  >({});
   const [statusNotice, setStatusNotice] = useState('');
   const [reassignOpenId, setReassignOpenId] = useState<string | null>(null);
   const [candidatesData, setCandidatesData] = useState<ReassignCandidatesResult | null>(null);
@@ -141,17 +153,11 @@ export default function DormHomeScreen() {
     return true;
   });
 
-  const handleMarkDone = async (
-    assignmentId: string,
-    photoSource: 'none' | 'library' | 'camera',
-  ) => {
+  const handleStagePhoto = async (assignmentId: string, photoSource: 'library' | 'camera') => {
     setStatusNotice('');
-    if (photoSource === 'none') {
-      try {
-        await markAssignmentDone(assignmentId, null);
-      } catch (err) {
-        setStatusNotice(err instanceof Error ? err.message : 'Could not mark chore as done.');
-      }
+    const current = stagedPhotosByAssignment[assignmentId] ?? [];
+    if (current.length >= 3) {
+      setStatusNotice('You can attach up to 3 proof photos per chore.');
       return;
     }
     setPhotoBusyId(assignmentId);
@@ -165,28 +171,80 @@ export default function DormHomeScreen() {
           setStatusNotice('Could not read photo data. Please choose another image.');
           return;
         }
-        await markAssignmentDone(assignmentId, {
-          mimeType: picked.mimeType ?? 'image/jpeg',
-          base64Data: picked.base64,
+        const mimeType = (picked.mimeType ?? 'image/jpeg') as
+          | 'image/jpeg'
+          | 'image/png'
+          | 'image/webp';
+        setStagedPhotosByAssignment((prev) => {
+          const existing = prev[assignmentId] ?? [];
+          if (existing.length >= 3) return prev;
+          return {
+            ...prev,
+            [assignmentId]: [
+              ...existing,
+              {
+                uri: picked.uri,
+                mimeType,
+                base64Data: picked.base64!,
+              },
+            ],
+          };
         });
       } else if (picked.status === 'error') {
         setStatusNotice(picked.message);
       }
     } catch (err) {
-      setStatusNotice(err instanceof Error ? err.message : 'Could not upload photo proof.');
+      setStatusNotice(err instanceof Error ? err.message : 'Could not select photo.');
     } finally {
       setPhotoBusyId(null);
     }
   };
 
+  const removeStagedPhoto = (assignmentId: string, index: number) => {
+    setStagedPhotosByAssignment((prev) => {
+      const nextList = (prev[assignmentId] ?? []).filter((_, idx) => idx !== index);
+      if (nextList.length === 0) {
+        const copy = { ...prev };
+        delete copy[assignmentId];
+        return copy;
+      }
+      return { ...prev, [assignmentId]: nextList };
+    });
+  };
+
+  const handleMarkDone = async (assignmentId: string) => {
+    if (submittingDoneId) return;
+    setStatusNotice('');
+    setSubmittingDoneId(assignmentId);
+    const staged = stagedPhotosByAssignment[assignmentId] ?? [];
+    try {
+      await markAssignmentDone(
+        assignmentId,
+        staged.length > 0
+          ? staged.map((p) => ({ mimeType: p.mimeType, base64Data: p.base64Data }))
+          : null,
+      );
+      setStagedPhotosByAssignment((prev) => {
+        if (!prev[assignmentId]) return prev;
+        const copy = { ...prev };
+        delete copy[assignmentId];
+        return copy;
+      });
+    } catch (err) {
+      setStatusNotice(err instanceof Error ? err.message : 'Could not mark chore as done.');
+    } finally {
+      setSubmittingDoneId(null);
+    }
+  };
+
   const promptPhotoProofSource = (assignmentId: string) => {
     if (Platform.OS === 'web') {
-      void handleMarkDone(assignmentId, 'library');
+      void handleStagePhoto(assignmentId, 'library');
       return;
     }
-    Alert.alert('Attach Photo Proof', 'Take a new photo or choose one from your library.', [
-      { text: 'Take Photo', onPress: () => void handleMarkDone(assignmentId, 'camera') },
-      { text: 'Choose Photo', onPress: () => void handleMarkDone(assignmentId, 'library') },
+    Alert.alert('Attach Photo Proof (up to 3)', 'Take a new photo or choose one from your library.', [
+      { text: 'Take Photo', onPress: () => void handleStagePhoto(assignmentId, 'camera') },
+      { text: 'Choose Photo', onPress: () => void handleStagePhoto(assignmentId, 'library') },
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
@@ -268,22 +326,37 @@ export default function DormHomeScreen() {
               />
             </Pressable>
           ) : (
-            <UserAvatar
-              displayName={displayName}
-              avatarId={authState.user?.avatarId}
-              avatarBg={authState.user?.avatarBg}
-              photoUrl={authState.user?.photoUrl}
-            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Account Settings"
+              onPress={() => router.push('/account-settings')}
+              style={({ pressed }) => [styles.greetingLeft, pressed && { opacity: 0.78 }]}>
+              <UserAvatar
+                displayName={displayName}
+                avatarId={authState.user?.avatarId}
+                avatarBg={authState.user?.avatarBg}
+                photoUrl={authState.user?.photoUrl}
+              />
+              <View style={styles.flex}>
+                <Text style={[typography.label, { color: colors.text }]} numberOfLines={1}>
+                  Hello {displayName}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+                  {household.name} • Student Renter
+                </Text>
+              </View>
+            </Pressable>
           )}
-          <View style={styles.flex}>
-            <Text style={[typography.label, { color: colors.text }]} numberOfLines={1}>
-              Hello {displayName}
-            </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
-              {household.name} •{' '}
-              {household.myRole === 'ADMIN' ? 'Homeowner' : 'Student Renter'}
-            </Text>
-          </View>
+          {household.myRole === 'ADMIN' && (
+            <View style={styles.flex}>
+              <Text style={[typography.label, { color: colors.text }]} numberOfLines={1}>
+                Hello {displayName}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '500' }]}>
+                {household.name} • Homeowner
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.topIconRow}>
@@ -292,14 +365,19 @@ export default function DormHomeScreen() {
       </View>
 
       {/* Hero Expandable Calendar Card */}
-      <Card variant="highlight" style={styles.heroCard}>
+      <Card
+        variant="highlight"
+        style={[
+          styles.heroCard,
+          { backgroundColor: colors.surfaceHighlight, borderColor: colors.clayBorder },
+        ]}>
         <View style={styles.heroHeader}>
           <View style={styles.heroTitleRow}>
             <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
               Check your{' '}
             </Text>
             <View style={styles.highlightWrap}>
-              <View style={styles.highlightBar} />
+              <View style={[styles.highlightBar, { backgroundColor: colors.highlightUnderline }]} />
               <Text style={[typography.title, styles.heroTitle, { color: colors.text }]}>
                 schedule
               </Text>
@@ -319,8 +397,12 @@ export default function DormHomeScreen() {
           onSelectDate={setSelectedDateKey}
         />
 
-        <View style={styles.dueSummaryBox}>
-          <Text style={[typography.caption, styles.dueSummaryTitle, { color: colors.text }]}>
+        <View
+          style={[
+            styles.dueSummaryBox,
+            { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+          ]}>
+          <Text style={[typography.caption, styles.dueSummaryTitle, { color: colors.warningText }]}>
             Your cleaning due on {myChoresOnSelectedDate[0]?.dueLabel ?? selectedDateKey}
           </Text>
           {myChoresOnSelectedDate.length === 0 ? (
@@ -398,8 +480,15 @@ export default function DormHomeScreen() {
               style={[
                 styles.filterPill,
                 active
-                  ? [styles.filterPillActive, webYellowPillShadow]
-                  : [styles.filterPillIdle, webPillShadow],
+                  ? [
+                      styles.filterPillActive,
+                      { backgroundColor: colors.primary, borderColor: colors.primaryPressed },
+                      !isDark && webYellowPillShadow,
+                    ]
+                  : [
+                      { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+                      !isDark && webPillShadow,
+                    ],
               ]}>
               <SymbolView
                 name={item.icon}
@@ -418,6 +507,36 @@ export default function DormHomeScreen() {
           );
         })}
       </View>
+
+      {household.previousWeekMissed.length > 0 && (
+        <Card
+          style={[
+            styles.card,
+            { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+          ]}>
+          <View style={styles.titleTopLine}>
+            <Text style={[typography.label, { color: colors.warningText }]}>
+              Unfinished from last week ({household.previousWeekMissed.length})
+            </Text>
+            <StatusChip label="Rolled Over" tone="warning" />
+          </View>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            These chores were not completed before the week ended (0 pts awarded). A fresh weekly
+            plan has been generated automatically.
+          </Text>
+          {household.previousWeekMissed.slice(0, 4).map((missed) => (
+            <View key={missed.id} style={styles.dueSummaryRow}>
+              <View style={[styles.dueBullet, { backgroundColor: colors.dangerText }]} />
+              <Text style={[typography.caption, styles.flex, { color: colors.text, fontWeight: '600' }]}>
+                {missed.choreTitle}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                {missed.dueLabel}
+              </Text>
+            </View>
+          ))}
+        </Card>
+      )}
 
       {Boolean(statusNotice) && (
         <Card variant="subtle" style={styles.noticeCard}>
@@ -459,7 +578,11 @@ export default function DormHomeScreen() {
           return (
             <Card
               key={assignment.id}
-              style={[styles.card, isUnresolved && styles.conflictCard]}>
+              style={[
+                styles.card,
+                { backgroundColor: colors.card },
+                isUnresolved && { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}>
               <View style={styles.choreTitleRow}>
                 <ChoreIconBadge title={assignment.choreTitle} size="md" />
                 <View style={[styles.titleBlock, styles.flex]}>
@@ -484,29 +607,45 @@ export default function DormHomeScreen() {
                 </View>
               </View>
 
-              {assignment.proofPhotoUri && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Zoom photo proof for ${assignment.choreTitle}`}
-                  onPress={() =>
-                    setLightbox({
-                      uri: assignment.proofPhotoUri!,
-                      title: assignment.choreTitle,
-                      subtitle: `${memberName(assignment.assignedMemberId)} • ${assignment.dueLabel}`,
-                    })
-                  }
-                  style={styles.proofWrap}>
-                  <Image
-                    source={{ uri: assignment.proofPhotoUri }}
-                    style={styles.proofImage}
-                    contentFit="cover"
-                    accessibilityLabel={`Photo proof for ${assignment.choreTitle}`}
-                  />
-                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                    Tap photo to inspect full screen
-                  </Text>
-                </Pressable>
-              )}
+              {(() => {
+                const proofUris =
+                  assignment.proofPhotoUris && assignment.proofPhotoUris.length > 0
+                    ? assignment.proofPhotoUris
+                    : assignment.proofPhotoUri
+                      ? [assignment.proofPhotoUri]
+                      : [];
+                if (proofUris.length === 0) return null;
+                return (
+                  <View style={styles.proofWrap}>
+                    <View style={proofUris.length > 1 ? styles.proofGrid : undefined}>
+                      {proofUris.map((uri, idx) => (
+                        <Pressable
+                          key={`${assignment.id}-proof-${idx}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Zoom photo proof ${idx + 1} for ${assignment.choreTitle}`}
+                          onPress={() =>
+                            setLightbox({
+                              uri,
+                              title: `${assignment.choreTitle} (${idx + 1}/${proofUris.length})`,
+                              subtitle: `${memberName(assignment.assignedMemberId)} • ${assignment.dueLabel}`,
+                            })
+                          }
+                          style={proofUris.length > 1 ? styles.proofThumbWrap : undefined}>
+                          <Image
+                            source={{ uri }}
+                            style={proofUris.length > 1 ? styles.proofThumbImage : styles.proofImage}
+                            contentFit="cover"
+                            accessibilityLabel={`Photo proof ${idx + 1} for ${assignment.choreTitle}`}
+                          />
+                        </Pressable>
+                      ))}
+                    </View>
+                    <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+                      Tap photo to inspect full screen
+                    </Text>
+                  </View>
+                );
+              })()}
 
               {isUnresolved && isHeavy && (
                 <View style={styles.primaryRow}>
@@ -528,38 +667,95 @@ export default function DormHomeScreen() {
                 </View>
               )}
 
-              {!isCompleted && !isUnresolved && isMyChore && (
-                <View style={styles.actions}>
-                  <View style={styles.primaryRow}>
-                    <PrimaryButton
-                      label="Mark as Done"
-                      size="sm"
-                      style={styles.flex}
-                      onPress={() => void handleMarkDone(assignment.id, 'none')}
-                    />
-                    <SecondaryButton
-                      label="+ Photo"
-                      size="sm"
-                      loading={photoBusyId === assignment.id}
-                      loadingLabel="..."
-                      onPress={() => promptPhotoProofSource(assignment.id)}
-                    />
+              {!isCompleted && !isUnresolved && isMyChore && (() => {
+                const stagedPhotos = stagedPhotosByAssignment[assignment.id] ?? [];
+                const isSubmitting = submittingDoneId === assignment.id;
+                return (
+                  <View style={[styles.actions, { borderTopColor: colors.border }]}>
+                    {stagedPhotos.length > 0 && (
+                      <View
+                        style={[
+                          styles.stagedTray,
+                          { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+                        ]}>
+                        <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
+                          Attached proofs ({stagedPhotos.length}/3) — tap Mark as Done to submit
+                        </Text>
+                        <View style={styles.proofGrid}>
+                          {stagedPhotos.map((photo, idx) => (
+                            <View key={`${assignment.id}-staged-${idx}`} style={styles.stagedThumbWrap}>
+                              <Image
+                                source={{ uri: photo.uri }}
+                                style={styles.stagedThumb}
+                                contentFit="cover"
+                                accessibilityLabel={`Staged proof photo ${idx + 1}`}
+                              />
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Remove staged photo ${idx + 1}`}
+                                onPress={() => removeStagedPhoto(assignment.id, idx)}
+                                style={[
+                                  styles.stagedRemoveBtn,
+                                  { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                                ]}>
+                                <Text style={[styles.stagedRemoveText, { color: colors.dangerText }]}>
+                                  ✕
+                                </Text>
+                              </Pressable>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+
+                    <View style={styles.primaryRow}>
+                      <PrimaryButton
+                        label={
+                          stagedPhotos.length > 0
+                            ? `Mark as Done (${stagedPhotos.length})`
+                            : 'Mark as Done'
+                        }
+                        size="sm"
+                        style={styles.flex}
+                        loading={isSubmitting}
+                        loadingLabel="Submitting..."
+                        disabled={Boolean(submittingDoneId) || photoBusyId === assignment.id}
+                        onPress={() => void handleMarkDone(assignment.id)}
+                      />
+                      <SecondaryButton
+                        label={
+                          stagedPhotos.length > 0
+                            ? `+ Photo (${stagedPhotos.length}/3)`
+                            : '+ Photo'
+                        }
+                        size="sm"
+                        loading={photoBusyId === assignment.id}
+                        loadingLabel="..."
+                        disabled={stagedPhotos.length >= 3 || isSubmitting}
+                        onPress={() => promptPhotoProofSource(assignment.id)}
+                      />
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => void openSmartReassign(assignment.id)}
+                      style={({ pressed }) => [styles.reassignLinkBtn, pressed && { opacity: 0.7 }]}>
+                      <SymbolView
+                        name={{ ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' }}
+                        tintColor={colors.textSecondary}
+                        size={14}
+                      />
+                      <Text
+                        style={[
+                          typography.caption,
+                          styles.reassignLinkText,
+                          { color: colors.textSecondary },
+                        ]}>
+                        {panelOpen ? 'Close reassignment options' : 'Request reassignment'}
+                      </Text>
+                    </Pressable>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void openSmartReassign(assignment.id)}
-                    style={({ pressed }) => [styles.reassignLinkBtn, pressed && { opacity: 0.7 }]}>
-                    <SymbolView
-                      name={{ ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' }}
-                      tintColor={colors.textSecondary}
-                      size={14}
-                    />
-                    <Text style={[typography.caption, styles.reassignLinkText, { color: colors.textSecondary }]}>
-                      {panelOpen ? 'Close reassignment options' : 'Request reassignment'}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
+                );
+              })()}
 
               {panelOpen && (
                 <View style={[styles.reassignPanel, { borderColor: colors.border }]}>
@@ -579,7 +775,7 @@ export default function DormHomeScreen() {
                   ) : candidatesData ? (
                     <>
                       {candidatesData.allBusy ? (
-                        <View style={styles.allBusyBox}>
+                        <View style={[styles.allBusyBox, { backgroundColor: colors.warningBg }]}>
                           <Text style={[typography.label, { color: colors.text }]}>
                             All roommates are busy on {candidatesData.dueDate}
                           </Text>
@@ -880,6 +1076,42 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   proofWrap: { marginTop: spacing.xs },
   proofImage: { width: '100%', height: 180, borderRadius: radii.control },
+  proofGrid: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  proofThumbWrap: { flex: 1, minWidth: 90 },
+  proofThumbImage: { width: '100%', height: 112, borderRadius: radii.control },
+  stagedTray: {
+    borderRadius: radii.control,
+    borderWidth: 1,
+    padding: spacing.sm + 2,
+    gap: spacing.sm,
+  },
+  stagedThumbWrap: {
+    position: 'relative',
+    width: 82,
+    height: 82,
+    borderRadius: 12,
+    overflow: 'visible',
+  },
+  stagedThumb: {
+    width: 82,
+    height: 82,
+    borderRadius: 12,
+  },
+  stagedRemoveBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stagedRemoveText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
   actions: {
     gap: spacing.sm,
     paddingTop: spacing.md,

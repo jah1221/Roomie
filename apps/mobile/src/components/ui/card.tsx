@@ -31,23 +31,31 @@ const webSubtleClayShadow =
     : undefined;
 
 export function Card({ variant = 'default', style, ...props }: CardProps) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
   const { width } = useWindowDimensions();
   const compact = width < 390;
+  const isDark = mode === 'dark';
 
   const surfaceStyle =
     variant === 'highlight'
-      ? { backgroundColor: '#FFF9E3', borderColor: palette.yellow }
+      ? { backgroundColor: colors.surfaceHighlight, borderColor: isDark ? colors.clayBorder : palette.yellow }
       : variant === 'subtle'
-        ? { backgroundColor: '#F3EFE6', borderColor: '#EAE4D8' }
-        : { backgroundColor: colors.card, borderColor: '#EFEAE0' };
+        ? { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }
+        : { backgroundColor: colors.card, borderColor: colors.pillBorder };
 
   const webShadow =
-    variant === 'highlight'
-      ? webHighlightClayShadow
-      : variant === 'subtle'
-        ? webSubtleClayShadow
-        : webClayShadow;
+    isDark
+      ? Platform.OS === 'web'
+        ? ({
+            boxShadow:
+              '0 10px 26px rgba(0, 0, 0, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.06)',
+          } as object)
+        : undefined
+      : variant === 'highlight'
+        ? webHighlightClayShadow
+        : variant === 'subtle'
+          ? webSubtleClayShadow
+          : webClayShadow;
 
   return (
     <View

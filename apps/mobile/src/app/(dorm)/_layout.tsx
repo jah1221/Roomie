@@ -35,25 +35,41 @@ function TabIcon({
   focused: boolean;
   color: ColorValue;
 }) {
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   return (
-    <View style={[styles.iconPill, focused && styles.iconPillActive]}>
-      <SymbolView name={name} tintColor={color} size={20} />
+    <View
+      style={[
+        styles.iconPill,
+        focused && { backgroundColor: isDark ? colors.warningBg : '#FBE49B' },
+      ]}>
+      <SymbolView
+        name={name}
+        tintColor={focused && isDark ? colors.primary : color}
+        size={20}
+      />
     </View>
   );
 }
 
 function CenterHomeIcon({ focused }: { focused: boolean }) {
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   return (
     <View style={styles.centerSlot}>
       <View
         style={[
           styles.homeFab,
-          focused ? styles.homeFabActive : styles.homeFabIdle,
-          focused ? homeFabActiveShadow : homeFabIdleShadow,
+          isDark && { shadowOpacity: 0, elevation: 0 },
+          {
+            backgroundColor: focused ? colors.primary : colors.navFabIdle,
+            borderColor: colors.navFabRing,
+          },
+          !isDark && (focused ? homeFabActiveShadow : homeFabIdleShadow),
         ]}>
         <SymbolView
           name={{ ios: 'house.fill', android: 'home', web: 'home' }}
-          tintColor={focused ? palette.charcoal : '#6B5836'}
+          tintColor={focused ? palette.charcoal : colors.navFabIdleIcon}
           size={24}
         />
       </View>
@@ -95,8 +111,8 @@ export default function DormTabsLayout() {
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: styles.tabLabel,
         tabBarStyle: {
-          backgroundColor: colors.card,
-          borderTopColor: '#EFE9DD',
+          backgroundColor: colors.tabBarBg,
+          borderTopColor: colors.pillBorder,
           borderTopWidth: 1,
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,

@@ -527,7 +527,6 @@ const styles = StyleSheet.create({
   previewCompactCard: {
     borderWidth: 1.5,
     borderRadius: 16,
-    backgroundColor: '#FFFDF8',
     padding: 12,
     gap: spacing.sm,
   },
@@ -579,7 +578,7 @@ const styles = StyleSheet.create({
   compactContainer: { gap: spacing.md },
   card: { gap: spacing.md, padding: spacing.xl },
   compactCard: { padding: spacing.lg },
-  aiHeroCard: { backgroundColor: '#F6F1FF', borderColor: palette.lavender },
+  aiHeroCard: {},
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -49,7 +49,8 @@ function Button({
   variant,
   ...props
 }: ButtonProps & { variant: 'primary' | 'secondary' | 'text' }) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const blocked = disabled || loading;
@@ -85,10 +86,10 @@ function Button({
       style={(state) => [
         styles.button,
         size === 'sm' && styles.buttonSm,
-        variant === 'primary' && !blocked && styles.primaryShadow,
-        variant === 'primary' && !blocked && webPrimaryClay,
-        variant === 'secondary' && !blocked && styles.secondaryShadow,
-        variant === 'secondary' && !blocked && webSecondaryClay,
+        !isDark && variant === 'primary' && !blocked && styles.primaryShadow,
+        !isDark && variant === 'primary' && !blocked && webPrimaryClay,
+        !isDark && variant === 'secondary' && !blocked && styles.secondaryShadow,
+        !isDark && variant === 'secondary' && !blocked && webSecondaryClay,
         {
           backgroundColor: blocked
             ? colors.disabled
@@ -107,7 +108,7 @@ function Button({
                 ? colors.onPrimary
                 : colors.focus
               : variant === 'secondary'
-                ? '#ECE6DA'
+                ? colors.pillBorder
                 : 'transparent',
           transform: state.pressed && !blocked ? [{ scale: 0.97 }] : undefined,
         },

@@ -1,6 +1,8 @@
 import { Image, type ImageProps } from 'expo-image';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { useRoomieTheme } from '@/theme';
+
 const TRASH_ICON = require('../../../assets/images/roomie-clay-trash.png');
 const SPONGE_ICON = require('../../../assets/images/roomie-clay-sponge.png');
 const BATHROOM_ICON = require('../../../assets/images/roomie-clay-bathroom.png');
@@ -58,6 +60,8 @@ const clayBadgeWebShadow =
     : undefined;
 
 export function ChoreIconBadge({ title, size = 'md' }: ChoreIconBadgeProps) {
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const visual = resolveChoreVisual(title);
   const dims = SIZE_MAP[size];
 
@@ -65,13 +69,13 @@ export function ChoreIconBadge({ title, size = 'md' }: ChoreIconBadgeProps) {
     <View
       style={[
         styles.badge,
-        clayBadgeWebShadow,
+        !isDark && clayBadgeWebShadow,
         {
           width: dims.box,
           height: dims.box,
           borderRadius: dims.radius,
-          backgroundColor: visual.bg,
-          borderColor: visual.border,
+          backgroundColor: isDark ? colors.pillBg : visual.bg,
+          borderColor: isDark ? colors.pillBorder : visual.border,
         },
       ]}>
       <Image

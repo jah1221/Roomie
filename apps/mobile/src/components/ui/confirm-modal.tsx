@@ -68,7 +68,8 @@ export function ConfirmModal({
   onCancel,
   onConfirm,
 }: ConfirmModalProps) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const { width } = useWindowDimensions();
   const isDestructive = tone === 'destructive';
   const compact = width < 390;
@@ -107,11 +108,18 @@ export function ConfirmModal({
         />
         <View
           accessibilityViewIsModal
-          style={[styles.card, compact && { padding: spacing.lg }, modalCardShadow]}>
+          style={[
+            styles.card,
+            { backgroundColor: colors.modalCardBg, borderColor: colors.pillBorder },
+            compact && { padding: spacing.lg },
+            !isDark && modalCardShadow,
+          ]}>
           <View
             style={[
               styles.iconBadge,
-              isDestructive ? styles.iconBadgeDestructive : styles.iconBadgeDefault,
+              isDestructive
+                ? { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }
+                : { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
             ]}>
             <SymbolView
               name={
@@ -119,7 +127,7 @@ export function ConfirmModal({
                   ? { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }
                   : { ios: 'questionmark.circle.fill', android: 'help', web: 'help' }
               }
-              tintColor={isDestructive ? '#B42318' : '#8F6210'}
+              tintColor={isDestructive ? colors.dangerText : colors.warningText}
               size={24}
             />
           </View>
@@ -137,8 +145,8 @@ export function ConfirmModal({
               onPress={onCancel}
               style={({ pressed }) => [
                 styles.btn,
-                styles.cancelBtn,
-                cancelPillShadow,
+                { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+                !isDark && cancelPillShadow,
                 pressed && styles.pressed,
                 loading && { opacity: 0.55 },
               ]}>
@@ -159,15 +167,17 @@ export function ConfirmModal({
               onPress={onConfirm}
               style={({ pressed }) => [
                 styles.btn,
-                isDestructive ? styles.dangerBtn : styles.primaryBtn,
-                isDestructive ? dangerPillShadow : primaryPillShadow,
+                isDestructive
+                  ? { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }
+                  : styles.primaryBtn,
+                !isDark && (isDestructive ? dangerPillShadow : primaryPillShadow),
                 pressed && styles.pressed,
                 loading && { opacity: 0.7 },
               ]}>
               {loading ? (
                 <ActivityIndicator
                   size="small"
-                  color={isDestructive ? '#B42318' : palette.charcoal}
+                  color={isDestructive ? colors.dangerText : palette.charcoal}
                 />
               ) : (
                 <Text
@@ -176,7 +186,7 @@ export function ConfirmModal({
                   minimumFontScale={0.85}
                   style={[
                     typography.label,
-                    { color: isDestructive ? '#B42318' : palette.charcoal, fontWeight: '700' },
+                    { color: isDestructive ? colors.dangerText : palette.charcoal, fontWeight: '700' },
                   ]}>
                   {confirmLabel}
                 </Text>

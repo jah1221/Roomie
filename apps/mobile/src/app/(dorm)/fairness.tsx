@@ -126,20 +126,43 @@ export default function DormFairnessScreen() {
         <Text style={[typography.heading, { color: colors.text }]}>
           4-Week Rolling Balance
         </Text>
-        <View style={styles.pointsGuideBox}>
+        <View
+          style={[
+            styles.pointsGuideBox,
+            { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+          ]}>
           <Text style={[typography.caption, { color: colors.textSecondary, lineHeight: 18 }]}>
             Points track completed cleaning effort over the past 4 weeks — not a competition. Roomie
             uses this balance to assign lighter chores next week to whoever did heavier work.
           </Text>
           <View style={styles.weightPillRow}>
-            <View style={styles.weightPill}>
-              <Text style={[typography.caption, styles.weightPillText]}>Light • 1 pt</Text>
+            <View
+              style={[
+                styles.weightPill,
+                { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+              ]}>
+              <Text style={[typography.caption, styles.weightPillText, { color: colors.text }]}>
+                Light • 1 pt
+              </Text>
             </View>
-            <View style={styles.weightPill}>
-              <Text style={[typography.caption, styles.weightPillText]}>Medium • 2 pts</Text>
+            <View
+              style={[
+                styles.weightPill,
+                { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+              ]}>
+              <Text style={[typography.caption, styles.weightPillText, { color: colors.text }]}>
+                Medium • 2 pts
+              </Text>
             </View>
-            <View style={[styles.weightPill, styles.weightPillHeavy]}>
-              <Text style={[typography.caption, styles.weightPillHeavyText]}>Heavy • 3 pts</Text>
+            <View
+              style={[
+                styles.weightPill,
+                { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}>
+              <Text
+                style={[typography.caption, styles.weightPillHeavyText, { color: colors.dangerText }]}>
+                Heavy • 3 pts
+              </Text>
             </View>
           </View>
         </View>

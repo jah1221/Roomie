@@ -80,7 +80,8 @@ export function ExpandableCalendarStrip({
   markedDates?: Record<string, 'pending' | 'done'>;
   onSelectDate?: (dateKey: string) => void;
 } = {}) {
-  const { colors } = useRoomieTheme();
+  const { colors, mode } = useRoomieTheme();
+  const isDark = mode === 'dark';
   const today = useMemo(() => new Date(), []);
   const todayKey = useMemo(() => toDateKey(today), [today]);
 
@@ -121,7 +122,11 @@ export function ExpandableCalendarStrip({
               accessibilityLabel="Previous month"
               hitSlop={8}
               onPress={() => shiftMonth(-1)}
-              style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}>
+              style={({ pressed }) => [
+                styles.navBtn,
+                { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+                pressed && styles.pressed,
+              ]}>
               <SymbolView
                 name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
                 tintColor={colors.text}
@@ -138,7 +143,11 @@ export function ExpandableCalendarStrip({
               accessibilityLabel="Next month"
               hitSlop={8}
               onPress={() => shiftMonth(1)}
-              style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}>
+              style={({ pressed }) => [
+                styles.navBtn,
+                { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
+                pressed && styles.pressed,
+              ]}>
               <SymbolView
                 name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
                 tintColor={colors.text}
@@ -156,8 +165,12 @@ export function ExpandableCalendarStrip({
             setViewMonth(selectedDate.getMonth());
             setExpanded((prev) => !prev);
           }}
-          style={({ pressed }) => [styles.expandPill, pressed && styles.pressed]}>
-          <Text style={[typography.caption, styles.expandText]}>
+          style={({ pressed }) => [
+            styles.expandPill,
+            { backgroundColor: colors.warningBg },
+            pressed && styles.pressed,
+          ]}>
+          <Text style={[typography.caption, styles.expandText, { color: colors.warningText }]}>
             {expanded ? 'Week' : 'Month'}
           </Text>
           <SymbolView
@@ -166,7 +179,7 @@ export function ExpandableCalendarStrip({
                 ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' }
                 : { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }
             }
-            tintColor="#8A5D0F"
+            tintColor={colors.warningText}
             size={13}
           />
         </Pressable>
@@ -185,14 +198,27 @@ export function ExpandableCalendarStrip({
                 onPress={() => handlePickDate(day.date)}
                 style={[
                   styles.dayPill,
-                  active ? [styles.dayPillActive, webYellowPillShadow] : styles.dayPillIdle,
+                  active
+                    ? [
+                        styles.dayPillActive,
+                        { backgroundColor: colors.primary },
+                        !isDark && webYellowPillShadow,
+                      ]
+                    : { backgroundColor: colors.surfaceSubtle },
                 ]}>
-                <View style={[styles.dateCircle, active && styles.dateCircleActive]}>
+                <View
+                  style={[
+                    styles.dateCircle,
+                    { backgroundColor: active ? '#FFFFFF' : colors.pillBg },
+                  ]}>
                   <Text
                     style={[
                       typography.caption,
                       styles.tabular,
-                      { color: colors.text, fontWeight: active || day.isToday ? '800' : '600' },
+                      {
+                        color: active ? palette.charcoal : colors.text,
+                        fontWeight: active || day.isToday ? '800' : '600',
+                      },
                     ]}>
                     {day.dateNum}
                   </Text>

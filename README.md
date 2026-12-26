@@ -53,6 +53,7 @@ roomie/
 ├── packages/
 │   ├── shared/              # Shared Zod schemas, presets & privacy helpers
 │   └── fairness-engine/     # Rolling 4-week adaptive chore scheduling engine
+├── docs/                    # Master architecture plan & workflow flowchart
 ├── .github/workflows/ci.yml # Automated typecheck, tests & web export CI
 ├── docker-compose.yml       # Local PostgreSQL setup
 └── render.yaml              # Render Blueprint deployment config
